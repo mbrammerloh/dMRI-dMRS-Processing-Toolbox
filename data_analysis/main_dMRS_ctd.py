@@ -23,8 +23,8 @@ os.system('cls')
 ########################## SCRIPT CONFIGURATION (EDIT AS APPPROPRIATE) ##########################
 
 #### DATA PATH AND SUBJECTS ####
-subj_list = [f'sub-{i:02d}' for i in list(np.arange(3,30))]    # list of subjects to analyse [8,10,11,12,14,15]]#
-subj_to_process = ['sub-19']    # subjects that Step1/Step2 are run on now (None = all of subj_list); the others are fitted already
+subj_list = [f'sub-{i:02d}' for i in [1] + list(np.arange(3,30))]    # sub-02 (rat 1784) has no dMRS, only a DTI test
+subj_to_process = ['sub-01']    # subjects that Step1/Step2 are run on now (None = all of subj_list); the others are fitted already
 
 # Corrections to ScanList_CTD.xlsx, applied to a copy (ScanList_CTD_analysis.xlsx) so the original sheet stays untouched.
 # Each entry: (subject, scanNo of the SPECIAL row or None for all SPECIAL rows, column, new value). Added 2026-12-10:
@@ -34,6 +34,20 @@ subj_to_process = ['sub-19']    # subjects that Step1/Step2 are run on now (None
 scan_list_overrides = [
     ('sub-19', None,                      'analyse', 'y'),
     ('sub-19', '30,31,32,33,34,35,36,37', 'scanNo',  '31,32,33,34,35,36,37'),
+    ('sub-01', None,                      'analyse', 'n'),  # placeholder row without TM, replaced by the rows below
+]
+
+# SPECIAL rows missing from ScanList_CTD.xlsx: (subject, TM, scanNo, coil_type); the other columns are copied from the
+# subject's existing SPECIAL row. Added 2026-12-10:
+# sub-01 (rat 1777, first P9 session, protocol still being set up): series chosen from MixingTime/Bvalue in the method
+#         files, since several scans are clones with stale names. One scan per b (0.4, 1.5, 4, 8, 15, 22, 30 ms/um2).
+#         TM 41 and 120: the b0.4 scan (41, 32) was acquired before the re-shim (E51), the other b after it.
+#         TM 245: the complete later series E67-E73 (same shim); the earlier E22-E29/E42 series is not used. E33 (a
+#         duplicate b30 at TM 120) is not used. Same mouse cryocoil as sub-03..07.
+scan_list_additions = [
+    ('sub-01',  41, '41,58,59,60,61,62,63', 'mouse'),
+    ('sub-01', 120, '32,52,53,54,55,56,57', 'mouse'),
+    ('sub-01', 245, '67,68,69,70,71,72,73', 'mouse'),
 ]
 
 cfg                         = {}
@@ -53,6 +67,10 @@ for subj, scan_no, column, value in scan_list_overrides:
     assert mask.any(), f'scan-list override matches no row: {subj} {scan_no} {column}'
     scan_list[column] = scan_list[column].astype(object)
     scan_list.loc[mask, column] = value
+for subj, tm, scan_no, coil_type in scan_list_additions:
+    template = scan_list[(scan_list['study_name'] == subj) & (scan_list['acqType'] == 'SPECIAL')].iloc[[0]].copy()
+    template[['TM', 'scanNo', 'coil_type', 'dMRS_acq_type', 'analyse']] = [tm, scan_no, coil_type, 'metab', 'y']
+    scan_list = pd.concat([scan_list, template], ignore_index=True)
 cfg['scan_list_name']       = 'ScanList_CTD_analysis.xlsx'
 scan_list.to_excel(os.path.join(cfg['data_path'], cfg['scan_list_name']), index=False)
 

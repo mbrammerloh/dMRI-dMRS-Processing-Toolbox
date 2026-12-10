@@ -14,7 +14,7 @@ from dmri_dmrs_toolbox.dmrs.dmrsmodel import DMRSModel
 import numpy as np
 
 # NOTE: must match the subjects actually fitted by main_dMRS_ctd.py (Step2_fitting)
-subj_list = [f'sub-{i:02d}' for i in list(np.arange(3,30))]    # list of subjects to analyse. Excluded atm: 11 15
+subj_list = [f'sub-{i:02d}' for i in [1] + list(np.arange(3,30))]    # sub-02 (rat 1784) has no dMRS, only a DTI test
 
 cfg                         = {}
 cfg['subj_list']            = subj_list
@@ -27,8 +27,9 @@ cfg['model_list']           =  ['cylinder', 'dti', 'stick', 'dki', 'sphere_stick
 cfg['metabolites']          = ['NAA+NAAG','Glu','Ins','GPC+PCho','Cr+PCr','Tau','Gln']              # metabolites for analysis
 
 # Age at scan. The "P10" in the 2025 raw-folder names is the project label, not the age.
-# sub-01..07: P9-P11, sub-08..12 and sub-14: P30-P32 (raw_data/Recap_infos_rats.xlsx, "Age scan").
-# sub-13, sub-15: no age in the recap, but scanned 2025-12-10/11 together with P30 rats -> assumed P30.
+# sub-01..07: P9-P11, sub-08..12, sub-14, sub-15: P29-P32 (Recap_infos_rats.xlsx of 2026-12-10, sheet SORTED, "Age MRI";
+# it also confirms the scan-list genotypes and sexes of the 2025 rats).
+# sub-13 (rat 1848): not in the recap, but scanned 2025-12-10 together with P30 rats -> assumed P30 (it has no dMRS anyway).
 # sub-16..29: 2026 cohort, scanned with the P30 protocol (raw-folder names "Rat_CTD_P30_...").
 AGE = {f'sub-{i:02d}': ('P10' if i <= 7 else 'P30') for i in range(1, 30)}
 
