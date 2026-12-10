@@ -27,8 +27,14 @@ subj_list = [f'sub-{i:02d}' for i in list(np.arange(3,30))]    # list of subject
 subj_to_process = ['sub-19']    # subjects that Step1/Step2 are run on now (None = all of subj_list); the others are fitted already
 
 # Corrections to ScanList_CTD.xlsx, applied to a copy (ScanList_CTD_analysis.xlsx) so the original sheet stays untouched.
-# sub-19: the SPECIAL rows had an empty 'analyse' column, so the subject was never processed (added 2026-12-10).
-scan_list_overrides = {'sub-19': {'analyse': 'y'}}
+# Each entry: (subject, scanNo of the SPECIAL row or None for all SPECIAL rows, column, new value). Added 2026-12-10:
+# sub-19: the 'analyse' column was empty, so the subject was never processed. Its TM 41 series listed scan 30, which is
+#         the 1-repetition setup scan (metHippo_111125, no TM/b in the name); the diffusion series is E31-E37, as in
+#         the other rats (checked against ACQ_scan_name in the raw data).
+scan_list_overrides = [
+    ('sub-19', None,                      'analyse', 'y'),
+    ('sub-19', '30,31,32,33,34,35,36,37', 'scanNo',  '31,32,33,34,35,36,37'),
+]
 
 cfg                         = {}
 cfg['subj_list']            = subj_list
@@ -40,11 +46,13 @@ cfg['scan_list_name']       = 'ScanList_CTD.xlsx'   # name of the excel file con
 
 #### SCAN LIST WITH OVERRIDES ####
 scan_list = pd.read_excel(os.path.join(cfg['data_path'], cfg['scan_list_name']))
-for subj, overrides in scan_list_overrides.items():
-    for column, value in overrides.items():
-        mask = (scan_list['study_name'] == subj) & (scan_list['acqType'] == 'SPECIAL')
-        scan_list[column] = scan_list[column].astype(object)
-        scan_list.loc[mask, column] = value
+for subj, scan_no, column, value in scan_list_overrides:
+    mask = (scan_list['study_name'] == subj) & (scan_list['acqType'] == 'SPECIAL')
+    if scan_no is not None:
+        mask &= scan_list['scanNo'].astype(str) == scan_no
+    assert mask.any(), f'scan-list override matches no row: {subj} {scan_no} {column}'
+    scan_list[column] = scan_list[column].astype(object)
+    scan_list.loc[mask, column] = value
 cfg['scan_list_name']       = 'ScanList_CTD_analysis.xlsx'
 scan_list.to_excel(os.path.join(cfg['data_path'], cfg['scan_list_name']), index=False)
 
