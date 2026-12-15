@@ -11,6 +11,7 @@ Figures follow the templates 00_design_cohorte.png, 01_heatmap_genotype_par_sexe
 
 import os
 import re
+import itertools
 import math
 import matplotlib
 matplotlib.use('Agg')  # figures are only saved, never shown
@@ -196,6 +197,51 @@ def group_stats(data):
     return stats
 
 
+def mwu_p(a, b):
+    """Mann-Whitney p as in group_stats (NaN if a group has < 2 values or all values are identical)."""
+    a, b = a[np.isfinite(a)], b[np.isfinite(b)]
+    if len(a) < 2 or len(b) < 2:
+        return np.nan
+    try:
+        return mannwhitneyu(a, b, alternative='two-sided').pvalue
+    except ValueError:
+        return np.nan
+
+
+def permutation_fwer(data, stats):
+    """Family-wise error rate by exact permutation (Westfall-Young min-P).
+
+    Within each sex, all relabellings of the rats into test/reference groups of the observed sizes are enumerated.
+    For each relabelling the smallest Mann-Whitney p over the sex's tests is recorded. p_fwer_sex of a test is the
+    fraction of relabellings whose smallest p is <= the observed p. The two sexes are permuted independently, so
+    for the family of all tests P(min p > t) is the product of the two per-sex fractions (p_fwer_all).
+    This keeps the correlation between tests (same spectra feed several models and parameters)."""
+    keys = ['Model', 'Parameter', 'Diffusion Time', 'Metabolite']
+    survival = {}   # comparison -> sorted array of the per-relabelling min p
+    for test, ref, comparison in PAIRS:
+        sel = data[data['Cohort'].isin([test, ref])]
+        X = sel.pivot_table(index='Subject', columns=keys, values='Value', aggfunc='first')
+        is_test = (sel.drop_duplicates('Subject').set_index('Subject').loc[X.index, 'Cohort'] == test).values
+        X = X.values
+        min_p = []
+        for chosen in itertools.combinations(range(len(is_test)), is_test.sum()):
+            mask = np.zeros(len(is_test), bool)
+            mask[list(chosen)] = True
+            p = [mwu_p(X[mask, k], X[~mask, k]) for k in range(X.shape[1])]
+            min_p.append(np.nanmin(p) if np.isfinite(p).any() else np.nan)
+        survival[comparison] = np.sort(np.array(min_p))
+        print(f'  permutations {comparison}: {len(min_p)} relabellings of {len(is_test)} rats')
+
+    def frac_le(min_p, t):   # fraction of relabellings with min p <= t (small tolerance for identical p values)
+        return np.searchsorted(min_p, t * (1 + 1e-9), side='right') / len(min_p)
+
+    stats['p_fwer_sex'] = [frac_le(survival[c], p) if np.isfinite(p) else np.nan
+                           for c, p in zip(stats['Comparison'], stats['p'])]
+    stats['p_fwer_all'] = [1 - np.prod([1 - frac_le(m, p) for m in survival.values()]) if np.isfinite(p) else np.nan
+                           for p in stats['p']]
+    return stats
+
+
 ######## FIGURES ########
 def figure_design(subjects, path):
     """Tile chart of the analysed rats, as in 00_design_cohorte.png."""
@@ -331,13 +377,16 @@ for age in ['P10', 'P30']:
         out = results_folder / f'{age}_{variant}'
         out.mkdir(exist_ok=True)
         stats = group_stats(data)
+        if stats['p'].notna().any():
+            stats = permutation_fwer(data, stats)
         stats.insert(0, 'Variant', variant)
         stats.insert(0, 'Age', age)
         stats.to_csv(out / 'group_stats.csv', index=False)
         n = data.drop_duplicates('Subject')['Cohort'].value_counts().reindex(COHORTS, fill_value=0)
         print(f'===== {age}, {variant}: ' + ', '.join(f'{c} {n[c]}' for c in COHORTS) +
               f'; finite p {stats["p"].notna().sum()}, p<0.05 {(stats["p"] < 0.05).sum()}, '
-              f'q<0.05 {(stats["q"] < 0.05).sum()}, q_global<0.05 {(stats["q_global"] < 0.05).sum()} =====')
+              f'q<0.05 {(stats["q"] < 0.05).sum()}, q_global<0.05 {(stats["q_global"] < 0.05).sum()}, '
+              f'p_fwer_all<0.05 {(stats.get("p_fwer_all", pd.Series(dtype=float)) < 0.05).sum()} =====')
         if stats['p'].notna().any():
             suffix = '' if variant == 'all' else f', sans sub-08/10/11'
             figure_heatmap(stats, f'dMRS — génotype par sexe, rats {age}{suffix} : mâles KI vs WT♂ | '
