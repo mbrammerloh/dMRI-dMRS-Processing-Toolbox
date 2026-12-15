@@ -215,22 +215,27 @@ def permutation_fwer(data, stats):
     For each relabelling the smallest Mann-Whitney p over the sex's tests is recorded. p_fwer_sex of a test is the
     fraction of relabellings whose smallest p is <= the observed p. The two sexes are permuted independently, so
     for the family of all tests P(min p > t) is the product of the two per-sex fractions (p_fwer_all).
+    p_fwer_model_sex / p_fwer_model: the same with the family restricted to one model (DKI or sphere + sticks).
     This keeps the correlation between tests (same spectra feed several models and parameters)."""
     keys = ['Model', 'Parameter', 'Diffusion Time', 'Metabolite']
     survival = {}   # comparison -> sorted array of the per-relabelling min p
+    survival_model = {}   # (comparison, model) -> sorted per-relabelling min p over that model's tests only
     for test, ref, comparison in PAIRS:
         sel = data[data['Cohort'].isin([test, ref])]
         X = sel.pivot_table(index='Subject', columns=keys, values='Value', aggfunc='first')
         is_test = (sel.drop_duplicates('Subject').set_index('Subject').loc[X.index, 'Cohort'] == test).values
+        models = np.array([c[0] for c in X.columns])
         X = X.values
-        min_p = []
+        P = []
         for chosen in itertools.combinations(range(len(is_test)), is_test.sum()):
             mask = np.zeros(len(is_test), bool)
             mask[list(chosen)] = True
-            p = [mwu_p(X[mask, k], X[~mask, k]) for k in range(X.shape[1])]
-            min_p.append(np.nanmin(p) if np.isfinite(p).any() else np.nan)
-        survival[comparison] = np.sort(np.array(min_p))
-        print(f'  permutations {comparison}: {len(min_p)} relabellings of {len(is_test)} rats')
+            P.append([mwu_p(X[mask, k], X[~mask, k]) for k in range(X.shape[1])])
+        P = np.array(P)   # relabellings x tests
+        survival[comparison] = np.sort(np.nanmin(P, axis=1))
+        for model in np.unique(models):
+            survival_model[(comparison, model)] = np.sort(np.nanmin(P[:, models == model], axis=1))
+        print(f'  permutations {comparison}: {len(P)} relabellings of {len(is_test)} rats')
 
     def frac_le(min_p, t):   # fraction of relabellings with min p <= t (small tolerance for identical p values)
         return np.searchsorted(min_p, t * (1 + 1e-9), side='right') / len(min_p)
@@ -239,6 +244,11 @@ def permutation_fwer(data, stats):
                            for c, p in zip(stats['Comparison'], stats['p'])]
     stats['p_fwer_all'] = [1 - np.prod([1 - frac_le(m, p) for m in survival.values()]) if np.isfinite(p) else np.nan
                            for p in stats['p']]
+    # family restricted to one model (DKI or sphere + sticks): per sex, and over both sexes of that model
+    stats['p_fwer_model_sex'] = [frac_le(survival_model[(c, m)], p) if np.isfinite(p) else np.nan
+                                 for c, m, p in zip(stats['Comparison'], stats['Model'], stats['p'])]
+    stats['p_fwer_model'] = [1 - np.prod([1 - frac_le(survival_model[(c, m)], p) for _, _, c in PAIRS])
+                             if np.isfinite(p) else np.nan for m, p in zip(stats['Model'], stats['p'])]
     return stats
 
 
