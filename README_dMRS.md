@@ -21,6 +21,10 @@ The port reproduces the compiled MATLAB app of toolbox commit 6838f04, including
 - LCModel tables: 80 of 84 identical; the other 4 differ within LCModel's own sensitivity to 1e-7 input noise
   (≤ 1.4 %).
 
+`cfg['dmrs_combine_shots_first'] = True` sums ON and OFF before alignment and outlier removal (variant of
+E. Mougel's EM3 script). It is off by default because it degraded the HC spectra; see
+`data_analysis/dmrs_combine_shots_first/README.md`.
+
 Note: the Bruker study folder name must contain the `yyyyMMdd_HHmmss` acquisition time stamp (as the MATLAB
 code requires).
 

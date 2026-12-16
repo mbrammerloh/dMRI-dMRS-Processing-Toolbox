@@ -128,8 +128,11 @@ def Step1_preproc(cfg):
                         # tests/dmrs_preproc/VALIDATION.md)
                         from dmri_dmrs_toolbox.dmrs.preproc.pipeline import processing_dmrs
                         processing_dmrs(input_path, output_path, metab_sequence_number, coil_type,
-                                        basis_set, LCMpath, job0=1)
+                                        basis_set, LCMpath, job0=1,
+                                        combine_shots_first=cfg.get('dmrs_combine_shots_first', False))
                     elif backend == 'matlab':
+                        if cfg.get('dmrs_combine_shots_first', False):
+                            raise ValueError("dmrs_combine_shots_first needs the python backend")
                         # Sh command of matlab files
                         cmd = [f"{toolbox_path}/run_processing_dmrs_matlab.sh",
                                cfg['MATLAB_Runtime'],

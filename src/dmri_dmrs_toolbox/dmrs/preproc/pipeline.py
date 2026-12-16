@@ -8,7 +8,7 @@ from .preprocess import preprocess
 
 
 def processing_dmrs(input_path, output_path, scan_ids, coil_type, basis_set, lcm_path, job0=1, qc_plots=True,
-                    run_lcmodel=True):
+                    run_lcmodel=True, combine_shots_first=False):
     """Same arguments and output tree as processing_dmrs_matlab: for each scan, stage a (raw/), stage b
     (processed/, processed/sum/) and stage c (raw/*.RAW, quantified/*.CONTROL, LCModel outputs)."""
     input_path = os.fspath(input_path)
@@ -18,7 +18,8 @@ def processing_dmrs(input_path, output_path, scan_ids, coil_type, basis_set, lcm
         print('[1/3] Importing Bruker data')
         create_study(input_path, output_path, scan_id, coil_type)
         print('[2/3] Preprocessing data')
-        preprocess(output_path, scan_id, phi=5.6, job0=job0, qc_plots=qc_plots)
+        preprocess(output_path, scan_id, phi=5.6, job0=job0, qc_plots=qc_plots,
+                   combine_shots_first=combine_shots_first)
         print('[3/3] Quantifying spectra with LCModel')
         quantify(output_path, scan_id, basis_set, lcm_path, run_lcmodel=run_lcmodel)
         print(f' Finished scan {scan_id}')

@@ -1,7 +1,8 @@
 """Stage b: FID-A frequency/phase alignment, outlier removal and on/off summation.
 
 Port of b_Preprocessing_FidA_9p4T_EM_MB.m (compiled app of toolbox commit 6838f04) for job0 = 0 (ser/fid data)
-and job0 = 1 (rawdata.job0, what Step1_preproc uses)."""
+and job0 = 1 (rawdata.job0, what Step1_preproc uses), plus the "combine ON and OFF first" variant of
+b_Preprocessing_FidA_9p4T_EM3.m (combshot1stOn = 1)."""
 
 import glob
 import math
@@ -17,6 +18,8 @@ from .matlab_compat import colon
 LB_ALL = 10
 SPECTRAL_REG_INF = 0.5   # ppm
 SPECTRAL_REG_SUP = 4.3   # ppm
+OUTLIER_NSD = 1.5            # separate ON / OFF outlier removal (MATLAB app)
+OUTLIER_NSD_COMBINED = 2.0   # outlier removal on ON+OFF pair sums (EM3 `thresholdout`)
 
 
 class MatlabPlotError(RuntimeError):
@@ -46,8 +49,12 @@ def _lb(fida, factor):
     return out
 
 
-def preprocess(folder_results, expnb, phi=5.6, job0=1, qc_plots=True, fit_info=None):
-    """Stage b for one scan. Writes processed/*_processed.mat and processed/sum/SUM_*_processed.mat."""
+def preprocess(folder_results, expnb, phi=5.6, job0=1, qc_plots=True, fit_info=None, combine_shots_first=False,
+               outlier_nsd_combined=OUTLIER_NSD_COMBINED):
+    """Stage b for one scan. Writes processed/*_processed.mat and processed/sum/SUM_*_processed.mat.
+
+    combine_shots_first=False: compiled MATLAB app (ON and OFF aligned and cleaned separately, then summed).
+    combine_shots_first=True: EM3 variant (ON+OFF summed first, pair sums aligned and cleaned, 2-SD threshold)."""
     folder_results = str(folder_results)
     if job0 == 0:
         pattern = '*ser.mat'
@@ -73,6 +80,33 @@ def preprocess(folder_results, expnb, phi=5.6, job0=1, qc_plots=True, fit_info=N
         lb_off = np.exp(tt * math.pi * LB_ALL)
         out0alb, out0blb = _lb(out0a, lb_on), _lb(out0b, lb_on)
 
+        if combine_shots_first:
+            # b_Preprocessing_FidA_9p4T_EM3 with combshot1stOn=1 (E. Mougel, 19.03.2026): sum ON and OFF of each
+            # pair first, then align and reject outliers on the pair sums. EM3 computes this result (fidmocor_c)
+            # but saves the separately processed fidmocor; the intended fidmocor_c is used here.
+            out0c = out0b.copy()
+            out0c.fids = out0a.fids + out0b.fids
+            fc = [] if fit_info is not None else None
+            out1clb, fsc, phsc = op_align_averages_fd_jm_conj(_lb(out0c, lb_on), 4.7 + SPECTRAL_REG_INF,
+                                                              4.7 + SPECTRAL_REG_SUP, 0.5, 'y', fit_info=fc)
+            if fit_info is not None:
+                fit_info.update(c=fc)
+            out1c = _lb(out1clb, lb_off)
+            out2c, metricc, bad_c = op_rmbadaverages_jm(out1c, outlier_nsd_combined, 'f')
+            bad = set(bad_c.ravel().astype(int))
+            fidc = out1c.fids.T
+            keep = [k for k in range(fidc.shape[0]) if (k + 1) not in bad]
+            fidmocor = np.conj(fidc[keep])
+            study['fidaprocess'] = dict(phsc=phsc, fsc=fsc, metricc=metricc, badAveragesc=bad_c)
+            K = fidmocor.shape[0]
+            study['params']['nt'] = float(K * 2)      # EM3: raw nt - 2*len(badAveragesc) = 2*K
+            study['multiplicity'] = float(K)
+            for f in ('apodparam1', 'apodparam2', 'phasecorr0', 'phasecorr1'):
+                study['process'][f] = np.zeros((1, K))
+            study['data'] = dict(real=fidmocor.real[:, None, :].copy(), imag=fidmocor.imag[:, None, :].copy())
+            save_study(os.path.join(proc_dir, name[:-4] + '_processed.mat'), study)
+            continue
+
         fa = [] if fit_info is not None else None
         fb = [] if fit_info is not None else None
         out1alb, fsa, phsa = op_align_averages_fd_jm_conj(out0alb, 4.7 + SPECTRAL_REG_INF, 4.7 + SPECTRAL_REG_SUP,
@@ -83,8 +117,8 @@ def preprocess(folder_results, expnb, phi=5.6, job0=1, qc_plots=True, fit_info=N
             fit_info.update(a=fa, b=fb)
         out1a, out1b = _lb(out1alb, lb_off), _lb(out1blb, lb_off)
 
-        out2a, metrica, bad_a = op_rmbadaverages_jm(out1a, 1.5, 'f')
-        out2b, metricb, bad_b = op_rmbadaverages_jm(out1b, 1.5, 'f')
+        out2a, metrica, bad_a = op_rmbadaverages_jm(out1a, OUTLIER_NSD, 'f')
+        out2b, metricb, bad_b = op_rmbadaverages_jm(out1b, OUTLIER_NSD, 'f')
 
         # combine on/off: pair k = on_k + off_k, dropped if either is an outlier
         fida, fidb = out1a.fids.T, out1b.fids.T

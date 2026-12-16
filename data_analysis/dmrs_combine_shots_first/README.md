@@ -1,0 +1,121 @@
+# Combining ON and OFF before alignment (EM3 variant): what changes, and its impact
+
+**Question.** E. Mougel's `b_Preprocessing_FidA_9p4T_EM3.m` (19.03.2026; option `combshot1stOn = 1`) proposes to sum
+the ON and OFF acquisitions of each SPECIAL pair *before* frequency/phase alignment and outlier removal. How does
+this differ from the current preprocessing, and what does it do to our data?
+
+**Conclusion.** For the HC rat data, combining first makes the spectra worse.
+- **Linewidth.** It broadens the lines in 56 of 84 scans (median FWHM 0.030 vs 0.024 ppm; at b = 50,
+  0.030 vs 0.018 ppm).
+- **Concentrations and diffusion.** It does not shift the median ADC (0.078 vs 0.079 µm²/ms), but it adds scatter
+  of about 1.7× the between-rat SD to individual ADCs, and it changes single concentrations by a median of 7 %.
+- **Recommendation.** Do not switch. The variant is implemented (`cfg['dmrs_combine_shots_first'] = True`), but
+  off by default.
+
+A second finding matters more than the question itself: the *current* alignment also degrades the lines with
+increasing b, through noisy frequency fits on single shots. Dropping alignment entirely is not the answer either: it
+biases the ADC by +22 %, because the phase correction is needed.
+
+Code: branch `dmrs-combine-shots-first` (based on `dmrs-python-preproc`, commit 069fe59 + this branch's
+commit), `src/dmri_dmrs_toolbox/dmrs/preproc/preprocess.py` (`combine_shots_first`),
+`data_analysis/dmrs_combine_shots_first/run_variants.py` and `analyze.py`.
+Data: the 84 HC metabolite scans of 30 Jun, 4 Jul and 11 Jul 2025 (3 rats × TM {41, 150, 250, 500} ms ×
+7 b-values).
+
+## 1. The difference
+Both pipelines use the same conversion, line broadening (10 Hz, removed after alignment), alignment function
+(`op_alignAverages_fd_jm_conj`: fit to the mean, 5.2–9.0 ppm, t < 0.5 s) and outlier function
+(`op_rmbadaverages_jm`). All of these files are identical between the colleague's copy and the toolbox.
+
+| step | current (compiled app, EM2) | EM3, `combshot1stOn = 1` |
+|---|---|---|
+| what is aligned | every ON shot to the mean ON; every OFF shot to the mean OFF (2 × N fits) | the N pair sums ON+OFF to their mean (N fits) |
+| outlier test | on ON and on OFF separately, 1.5 SD above a quadratic trend | on the pair sums, **2 SD** (`thresholdout = 2`) |
+| pair dropped if | ON *or* OFF is an outlier | the pair sum is an outlier |
+| what is summed | aligned ON + aligned OFF | aligned pair sums |
+| saved `fidaprocess` | `fsa, phsa, metrica, badAveragesa`, `…b` | `fsc, phsc, metricc, badAveragesc` |
+
+The motivation given in the code (J. Mosso): in *small* voxels, one of the two shots has almost no signal, so
+single shots cannot be aligned.
+
+**A bug in EM3 as written.** The combined result (`fidmocor_c`) is computed but never saved: the save section
+writes `fidmocor` from the separate pipeline, which still runs unconditionally. It also sets
+`nt = raw nt − 2·#outliers`. Run as it is, EM3 therefore outputs the *current* spectra with a different
+normalisation. The port implements the evident intention: save the kept pair sums with `nt = 2 × kept pairs`.
+The colleague should be told.
+
+## 2. Why combining first fails on these data
+In our voxels the single shots are dominated by signal that cancels in ON+OFF (signal from outside the voxel).
+At b = 50, one shot carries 6–18× more energy in the alignment window than a pair sum. The stable part of the
+signal relative to its shot-to-shot fluctuation drops from 10–80 (single shots) to < 1 (pair sums). The pair-sum
+fits therefore chase noise and cancellation residue:
+- the fitted shifts have an SD of 7.2 Hz at b = 50, against 0.08 Hz for single shots;
+- frequency and phase are strongly coupled, a sign of an ill-determined fit (e.g. +18 Hz with −106°);
+- applying these "corrections" broadens the lines.
+
+The EM3 rationale (a weak single shot) does not hold here. It may hold for small mouse voxels.
+
+## 3. Results (84 scans; five variants)
+Variants:
+- **current**: the compiled-app logic.
+- **EM3**: combine first, 2 SD.
+- **EM3 1.5 SD**: combine first with the current threshold, which isolates the effect of alignment from the effect
+  of the outlier rule.
+- **Two controls without alignment**: one with the current outlier removal, one with none.
+
+![variants](fig_alignment_variants.png)
+
+(a) LCModel linewidth, median per b. (b) Rejected pairs, mean per b. (c) ADC difference to the current pipeline per
+rat × TM × metabolite (ADC from a log-linear fit over b ≤ 8 ms/µm²; bar = median).
+
+| variant | FWHM vs current: better / equal / worse (Wilcoxon p) | median FWHM (ppm) | S/N | rejected pairs | median ADC (µm²/ms) | median \|ΔADC\| | median \|Δconc\| |
+|---|---|---|---|---|---|---|---|
+| current | – | 0.024 | 18 | 9.9 | 0.079 | – | – |
+| EM3 (combine first, 2 SD) | 12 / 16 / 56 (2e-9) | 0.030 | 17.5 | 2.8 | 0.078 | 0.013 | 6.7 % |
+| combine first, 1.5 SD | 13 / 12 / 59 (1e-9) | 0.030 | 17 | 5.1 | 0.079 | 0.010 | 7.0 % |
+| no alignment, current outlier removal | 59 / 18 / 7 (2e-9) | 0.018 | 19 | 10.1 | 0.096 | 0.016 | 8.6 % |
+| no alignment, no outlier removal | 61 / 19 / 4 (5e-11) | 0.018 | 20.5 | 0 | 0.097 | 0.020 | 10.0 % |
+
+Between-rat SD of the ADC (current pipeline, median over TM × metabolite): 0.0075 µm²/ms. Full tables per b:
+`summary.md`. Per scan × metabolite: `metrics.csv`.
+
+## 4. Interpretation
+- **EM3 versus current.** EM3 broadens the lines most at low b, where the data are best. It rejects fewer pairs
+  (2.8 vs 9.9), because the 2-SD test is laxer and there is one test instead of two. The threshold is not the
+  cause, though: the 1.5-SD version is just as broad. The ADC is unbiased in the median, but individual decays move
+  by up to 0.17 µm²/ms (0.24 at 1.5 SD; panel c), which is noise added to the diffusion data.
+- **The current alignment** is near-perfect at b = 50: the fitted shifts are ≈ 0, so it changes nothing there.
+  With increasing b, its single-shot frequency fits become noisy as well: SD 7–9 Hz at b ≥ 4 ms/µm², and 709 of
+  10 512 fits stop at the 200-iteration cap. The lines broaden from 0.018 to 0.030 ppm. Without alignment the
+  lines stay at ≈ 0.018 ppm at all b.
+- **Phase correction is still needed.** Without any alignment the median ADC rises by 22 % (0.079 → 0.097) and the
+  signal at b = 30 drops. Shot-to-shot phase scatter grows with b (motion during the diffusion gradients), and an
+  uncorrected sum partly cancels. That signal loss looks like faster diffusion. The narrow lines of the
+  no-alignment control therefore come with a biased amplitude.
+- **Likely better option.** Correct the phase of every shot, but constrain or skip the frequency correction at
+  high b (the true drift is ≈ 0.1 Hz, as seen at b = 50). Examples: phase-only alignment, or a frequency fitted
+  once per block of shots. This is not tested yet.
+
+## 5. How solid is this
+- **Sample size.** n = 3 rats, 84 scans, one session each. The linewidth difference is consistent across scans
+  (56/84 worse, 12 better).
+- **LCModel FWHM resolution.** LCModel reports FWHM to 0.001 ppm, so 16–19 scans per comparison are ties.
+- **No ground truth.** "Better" is judged by linewidth and S/N, which are proxies. The ADC bias of the
+  no-alignment controls is an inference from the direction of the effect (lower high-b signal, higher ADC); a
+  phantom or a simulation would be needed to measure the true bias.
+- **ADC definition.** The ADC is a 4-point log-linear fit (b ≤ 8 ms/µm²), meant for comparison only, not the
+  diffusion models of Step2. One decay (Gln, combine first at 1.5 SD) has an LCModel concentration of 0 and no
+  ADC.
+- **Variants run in Python only.** The EM3 bug means no MATLAB reference exists for the intended EM3 output. The
+  shared functions are the validated port (see `tests/dmrs_preproc/VALIDATION.md` on `dmrs-python-preproc`).
+
+## Rerun
+```
+uv run python data_analysis/dmrs_combine_shots_first/run_variants.py --out <dir> --workers 8   # ~3 min
+uv run python data_analysis/dmrs_combine_shots_first/analyze.py <dir>
+uv run pytest tests/dmrs_preproc/test_combine_shots_first.py
+```
+
+## Next step
+Test phase-only alignment (frequency fixed or block-wise) against the current pipeline with the same metrics.
+Show this to E. Mougel together with the EM3 save bug.

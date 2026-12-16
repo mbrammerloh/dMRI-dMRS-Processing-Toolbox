@@ -40,6 +40,7 @@ cfg['redo_processing']      = 0  # 1 to remove previous file and redo all proces
 #### SOFTWARES ####
 cfg['LC_model_path']        = os.path.join(os.path.expanduser('~'),'Documents','Rita','Toolboxes', 'LCModel','binaries','linux')  # path to LC model executable        
 cfg['dmrs_preproc_backend'] = 'python'  # 'python' (port, no MATLAB needed) or 'matlab' (compiled app, needs the runtime below)
+cfg['dmrs_combine_shots_first'] = False  # True: sum ON+OFF before alignment/outlier removal (EM3 variant, python backend only)
 cfg['MATLAB_Runtime']       = os.path.join(os.path.expanduser('~'),'SOFTWARES','mcr','R2025a') # path to MATLAB_Runtime. It needs to be R2025a: https://ch.mathworks.com/products/compiler/matlab-runtime.html                  
 
 #### SAVE CONFIG FILE ####
