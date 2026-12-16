@@ -3,9 +3,9 @@
 """
 Script to preprocess dMRS data.
 
-It uses matlab codes provided by EPFL group of Cristina Cudalbu 
-(see https://www.epfl.ch/labs/mrs4brain/ressources/mrs4brain-toolbox/)
-and curated by Malte Brammerloh to:
+It uses a Python port (dmri_dmrs_toolbox.dmrs.preproc) of the matlab codes provided by EPFL group of
+Cristina Cudalbu (see https://www.epfl.ch/labs/mrs4brain/ressources/mrs4brain-toolbox/) and curated by
+Malte Brammerloh. cfg['dmrs_preproc_backend'] = 'matlab' still runs the compiled MATLAB app instead. Steps:
     
 - Convert bruker data to mat file
 - Process dMRS data
@@ -122,21 +122,31 @@ def Step1_preproc(cfg):
                         key=lambda x: abs(x[0] - TM))
                     
                     
-                    # Sh command of matlab files
-                    cmd = [f"{toolbox_path}/run_processing_dmrs_matlab.sh",
-                           cfg['MATLAB_Runtime'],
-                        input_path,
-                        output_path,
-                        scan_list_format_matlab,
-                        coil_type,
-                        basis_set,
-                        LCMpath,
-                        "1"]
-                    
-                    print("\nShell command:")
-                    print(" ".join(cmd))
-                    print()
-                    result = subprocess.run(cmd, check=False)
+                    backend = cfg.get('dmrs_preproc_backend', 'python')
+                    if backend == 'python':
+                        # Python port of the compiled MATLAB app (validated against it, see
+                        # tests/dmrs_preproc/VALIDATION.md)
+                        from dmri_dmrs_toolbox.dmrs.preproc.pipeline import processing_dmrs
+                        processing_dmrs(input_path, output_path, metab_sequence_number, coil_type,
+                                        basis_set, LCMpath, job0=1)
+                    elif backend == 'matlab':
+                        # Sh command of matlab files
+                        cmd = [f"{toolbox_path}/run_processing_dmrs_matlab.sh",
+                               cfg['MATLAB_Runtime'],
+                            input_path,
+                            output_path,
+                            scan_list_format_matlab,
+                            coil_type,
+                            basis_set,
+                            LCMpath,
+                            "1"]
+
+                        print("\nShell command:")
+                        print(" ".join(cmd))
+                        print()
+                        result = subprocess.run(cmd, check=False)
+                    else:
+                        raise ValueError(f"cfg['dmrs_preproc_backend'] must be 'python' or 'matlab', got {backend!r}")
                     
                 
                 # Save in nifti file

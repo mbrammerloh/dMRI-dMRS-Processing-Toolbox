@@ -23,3 +23,14 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "hc_data: needs the HC dSPECIAL data and the cached compiled-MATLAB references on /media/localadmin/DATA",
+    "matlab_runtime: runs the compiled MATLAB app (needs MATLAB Runtime R2025a)",
+    "slow: takes more than a minute",
+]
