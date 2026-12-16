@@ -79,6 +79,20 @@ rat × TM × metabolite (ADC from a log-linear fit over b ≤ 8 ms/µm²; bar = 
 Between-rat SD of the ADC (current pipeline, median over TM × metabolite): 0.0075 µm²/ms. Full tables per b:
 `summary.md`. Per scan × metabolite: `metrics.csv`.
 
+### Example spectra
+![examples](fig_example_spectra.png)
+
+Rat 20250630, TM 41 ms. The curves are LCModel's phased data (`.coord`) with the current alignment and without
+alignment (plain sum of all pairs).
+- **(a) b = 0.05 ms/µm²:** the two are indistinguishable (FWHM 0.018 ppm both).
+- **(b) b = 15 ms/µm²:** the aligned spectrum has broadened, partly dispersive peaks (Cr at 3.0 ppm, NAA at
+  2.0 ppm; FWHM 0.037 vs 0.018 ppm). Peak heights are not areas: the higher ADC without alignment (section 4)
+  refers to LCModel concentrations, not to these heights.
+
+Files (.coord, .RAW, .CONTROL, .ps, summed .mat):
+`/media/localadmin/DATA/data/HC/20250630/derivatives/alignment_variants_examples/20250630_E{52,55}/{separate,no_alignment}/`.
+Script: `plot_example_spectra.py`.
+
 ## 4. Interpretation
 - **EM3 versus current.** EM3 broadens the lines most at low b, where the data are best. It rejects fewer pairs
   (2.8 vs 9.9), because the 2-SD test is laxer and there is one test instead of two. The threshold is not the
