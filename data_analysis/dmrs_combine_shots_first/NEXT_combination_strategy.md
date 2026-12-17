@@ -3,12 +3,13 @@
 Start here in a new session; everything below is established, do not re-derive.
 
 ## Done (2026-12-17, branch `dmrs-combination-strategy`, worktree `.claude/worktrees/dmrs-combination-strategy`)
-Report: `COMBINATION_STRATEGIES.md`. Recommendation: phase-only ML alignment (`phase_ml` in `strategies.py`):
-FWHM 0.018 vs 0.024 ppm, S/N 20 vs 18, but 3.7 % lower high-b concentrations than the current pipeline
-(ADC +0.004 µm²/ms), and which is closer to the truth is open. Rejected: robust MAD outliers, block frequency,
-localized-part phase, MRS4Brain published NAA window. LCModel needs a constrained shift range (wrong-peak fits).
-Next: user decides on the 3.7 % question, then port `phase_ml` into `preprocess.py` as an option (default
-unchanged). The sections below describe the state before this exploration.
+Report: `COMBINATION_STRATEGIES.md`. Phase-only ML alignment is implemented as `cfg['dmrs_alignment'] =
+'phase_ml'` (default unchanged; optional `cfg['dmrs_lcmodel_shift_max'] = 0.08`). Checked on all cohorts
+(HC Jun/Jul + April, CTD, BDL; 729 scans): model-free integrals equal to the current pipeline, narrower lines where
+FID-A frequency fits are noise, equivalent in CTD; lower LCModel concentrations at high b come from LCModel's
+linewidth dependence, not lost signal. Next (user, new chat): downstream impact on the Step2 models (run Step1
+into a separate prep_foldername with dmrs_alignment='phase_ml'). Scan enumeration for all cohorts:
+`cohorts.py`. The sections below describe the state before this exploration.
 
 ## State (2026-12-17)
 - Toolbox repo `~/Software/dMRI-dMRS-Processing-Toolbox`. Branches (unmerged, by user's choice):

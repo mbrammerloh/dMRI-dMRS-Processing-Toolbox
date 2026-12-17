@@ -1,6 +1,6 @@
-# Shot-combination strategies: 3 rats, 84 scans
+# Shot-combination strategies, cohort hc: 3 subjects, 3 sessions, 84 scans
 
-Constrained LCModel pass (shift ±0.08 ppm) unless stated. Medians over the 12 scans per b (3 rats × 4 TM).
+Constrained LCModel pass (shift ±0.08 ppm) unless stated. Medians over the scans per b (n per b: 0.05: 12, 1.5: 12, 4: 12, 8: 12, 15: 12, 22: 12, 30: 12).
 
 ### LCModel FWHM (ppm), median
 
@@ -106,6 +106,18 @@ Scans with > 30 % rejected pairs (consensus: discard): separate 0, phase_ml 0, p
 | MRS4Brain published (NAA) | 46 / 25 / 13 | 8.0e-04 | 43 / 16 / 25 | 1.030 |
 | no alignment | 63 / 18 / 3 | 3.6e-12 | 62 / 12 / 10 | 0.974 |
 
+### Ratio to current: model-free integral (±0.2 ppm) vs LCModel concentration, median per b
+
+|   bvalue |   phase_ml: NAA int |   phase_ml: NAA LCM |   phase_ml: Cr int |   phase_ml: Cr LCM |   phase_ml_mad: NAA int |   phase_ml_mad: NAA LCM |   phase_ml_mad: Cr int |   phase_ml_mad: Cr LCM |   block_freq: NAA int |   block_freq: NAA LCM |   block_freq: Cr int |   block_freq: Cr LCM |   inner_phase: NAA int |   inner_phase: NAA LCM |   inner_phase: Cr int |   inner_phase: Cr LCM |   mrs4brain_pub: NAA int |   mrs4brain_pub: NAA LCM |   mrs4brain_pub: Cr int |   mrs4brain_pub: Cr LCM |   no_alignment: NAA int |   no_alignment: NAA LCM |   no_alignment: Cr int |   no_alignment: Cr LCM |
+|---------:|--------------------:|--------------------:|-------------------:|-------------------:|------------------------:|------------------------:|-----------------------:|-----------------------:|----------------------:|----------------------:|---------------------:|---------------------:|-----------------------:|-----------------------:|----------------------:|----------------------:|-------------------------:|-------------------------:|------------------------:|------------------------:|------------------------:|------------------------:|-----------------------:|-----------------------:|
+|       50 |               1     |               1     |              1     |              1     |                   1.002 |                   1     |                  1.006 |                  1     |                 1     |                 1     |                1     |                1     |                  0.908 |                  0.974 |                 0.716 |                 1.039 |                    1.009 |                    1.015 |                   0.984 |                   1.019 |                   1.01  |                   1.008 |                  0.987 |                  1.016 |
+|     1500 |               1.002 |               0.978 |              1.001 |              0.963 |                   0.999 |                   0.986 |                  0.991 |                  0.968 |                 1.002 |                 0.978 |                1.001 |                0.975 |                  0.916 |                  0.968 |                 0.83  |                 0.952 |                    1.042 |                    0.995 |                   1.031 |                   1     |                   0.996 |                   0.967 |                  1.03  |                  0.973 |
+|     4000 |               1.005 |               0.966 |              1.003 |              0.953 |                   0.992 |                   0.984 |                  1.003 |                  0.951 |                 0.998 |                 0.981 |                1.002 |                0.965 |                  0.927 |                  0.955 |                 0.871 |                 0.905 |                    1.01  |                    0.984 |                   1.022 |                   0.989 |                   0.965 |                   0.93  |                  1.015 |                  0.908 |
+|     8000 |               1.004 |               0.962 |              1.012 |              0.942 |                   1.001 |                   0.966 |                  1.005 |                  0.939 |                 1.005 |                 0.977 |                1.007 |                0.956 |                  0.96  |                  0.912 |                 0.96  |                 0.879 |                    0.957 |                    0.984 |                   0.989 |                   0.973 |                   0.906 |                   0.857 |                  0.96  |                  0.847 |
+|    15000 |               0.998 |               0.948 |              1.018 |              0.947 |                   1.001 |                   0.943 |                  1.019 |                  0.94  |                 1.001 |                 0.964 |                1.014 |                0.971 |                  0.961 |                  0.915 |                 0.985 |                 0.897 |                    0.936 |                    1.013 |                   0.96  |                   0.984 |                   0.898 |                   0.842 |                  0.918 |                  0.837 |
+|    22000 |               1.002 |               0.937 |              1.019 |              0.918 |                   0.996 |                   0.942 |                  1.016 |                  0.922 |                 1     |                 0.956 |                1.018 |                0.94  |                  0.954 |                  0.871 |                 0.982 |                 0.843 |                    0.932 |                    0.992 |                   0.975 |                   0.964 |                   0.896 |                   0.862 |                  0.957 |                  0.85  |
+|    30000 |               1.005 |               0.967 |              1.013 |              0.935 |                   1.005 |                   0.959 |                  1.03  |                  0.95  |                 1.004 |                 0.976 |                1.008 |                0.969 |                  0.978 |                  0.926 |                 1.002 |                 0.91  |                    0.945 |                    1.024 |                   0.978 |                   1.063 |                   0.827 |                   0.81  |                  0.87  |                  0.795 |
+
 ### Concentrations (7 metabolites)
 
 | variant | median %SD | median conc / current, b ≤ 1.5 | median conc / current, b ≥ 15 |
@@ -118,11 +130,11 @@ Scans with > 30 % rejected pairs (consensus: discard): separate 0, phase_ml 0, p
 | MRS4Brain published (NAA) | 5 % | 1.011 | 1.017 |
 | no alignment | 4 % | 0.990 | 0.842 |
 
-### Diffusion (3 rats × 4 TM × 7 metabolites = 84 decays)
+### Diffusion (84 decays: session × TM × metabolite; ADC from b ≤ 8 ms/µm²)
 
-Between-rat SD of the ADC (current, median over TM × metabolite): 0.0081 µm²/ms
+Between-session SD of the ADC (current, median over TM × metabolite): 0.0081 µm²/ms
 
-| variant | median ADC (µm²/ms) | median ΔADC vs current | 90th pct |ΔADC| | median S(30)/S(0.05) | median ΔS(30)/S(0.05) | ΔS(30)/S(0.05) per rat |
+| variant | median ADC (µm²/ms) | median ΔADC vs current | 90th pct |ΔADC| | median S(bmax)/S(bmin) | median ΔS(bmax)/S(bmin) | ΔS(bmax)/S(bmin) per subject |
 |---|---|---|---|---|---|---|
 | current (FID-A f + φ) | 0.0789 | +0.0000 | 0.0000 | 0.257 | +0.000 | +0.000 / +0.000 / +0.000 |
 | φ only (ML) | 0.0843 | +0.0040 | 0.0182 | 0.255 | -0.008 | -0.007 / -0.008 / -0.008 |

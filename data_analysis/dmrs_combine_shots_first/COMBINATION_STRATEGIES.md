@@ -6,9 +6,17 @@ combination strategy gives the narrowest lines without biasing the high-b signal
 
 **Recommendation: phase-only alignment (`phase_ml`).** f = 0, closed-form maximum-likelihood phase per shot over the
 current 0.5–4.3 ppm window, reference re-estimated once from the phase-aligned shots; ON/OFF separate, 1.5-SD
-outliers and pair rule unchanged. Open item before adopting it: it gives 3.7 % lower high-b concentrations
-(ADC +0.004 µm²/ms, half the between-rat SD) than the current pipeline, and the data cannot tell which is closer
-to the truth (section 4).
+outliers and pair rule unchanged. **Implemented** as a preprocessing option (2026-12-17, section 5):
+`cfg['dmrs_alignment'] = 'phase_ml'` (default `'fida'` unchanged, MATLAB comparison still passes).
+
+**Generalises to all cohorts (section 6; 729 scans: HC June/July, HC April, CTD, BDL).** `phase_ml` never loses
+signal: its model-free NAA/Cr integrals equal the current pipeline's within −1 to +2 % (Cr up to +9 % in April)
+at every b in every cohort. It narrows the lines where FID-A's
+single-shot frequency fits are noise (HC, April, BDL) and changes nothing where they are well behaved (CTD).
+**The earlier open item is largely resolved:** the 4–12 % lower LCModel concentrations at higher b (HC, April,
+BDL) are not lost signal (the integrals are equal) but LCModel quantifying the current pipeline's broader lines
+higher; because that broadening grows with b, the current pipeline carries a b-dependent LCModel bias that
+`phase_ml` avoids. Which absolute LCModel value is right remains unknown.
 
 | strategy (code name) | linewidth b = 30 | S/N | conc. b ≥ 15 vs current | ΔADC vs current | verdict |
 |---|---|---|---|---|---|
@@ -26,7 +34,8 @@ Code: toolbox repo, commit c8fb60d (+ the commit that adds this report), branch 
 (based on `dmrs-combine-shots-first`, a83243a): `data_analysis/dmrs_combine_shots_first/strategies.py`,
 `run_variants.py`, `analyze_strategies.py`, `simulate_strategies.py`, `tests/dmrs_preproc/test_strategies.py`.
 Data: `/media/localadmin/DATA/data/HC/combination_strategies/` (21 GB; `metrics.csv` copied here as
-`metrics_strategies.csv`). Tables: `summary_strategies.md`, `simulate_strategies.md`. Figure: `fig_strategies.pdf`.
+`metrics_strategies_hc.csv`). Tables: `summary_strategies_hc.md`, `simulate_strategies.md`. Figure:
+`fig_strategies_hc.pdf`. Other cohorts: section 6 (data in `<cohort>/combination_strategies*` on DATA).
 
 ## 1. What the literature recommends, and what applies here
 - **Near et al. 2021** (NMR Biomed 34:e4257, SVS preprocessing consensus): full-spectrum spectral registration;
@@ -61,7 +70,7 @@ Data: `/media/localadmin/DATA/data/HC/combination_strategies/` (21 GB; `metrics.
   numbers here use a second, constrained LCModel pass (SHIFMN/SHIFMX = ∓0.08 ppm); correct fits shift
   0.015–0.018 ppm.
 
-## 3. Real data (84 scans, 3 rats × 4 TM × 7 b), `summary_strategies.md`
+## 3. Real data (84 scans, 3 rats × 4 TM × 7 b), `summary_strategies_hc.md`
 - **Linewidth**: `phase_ml` median FWHM 0.018 ppm (current 0.024), at b = 30 0.0195 vs 0.030; narrower in 63/84
   scans, wider in 3 (Wilcoxon p = 3e-11). S/N 20 vs 18. Model-free NAA peak height +1.7 % overall (+11 % at
   b = 8). Rejected pairs unchanged (16 %).
@@ -93,7 +102,54 @@ metric has a +3–5 % floor from leakage, compare strategies with each other).
 - With 10 % corrupted shots the MAD rule rejects about the corrupted ones (80/98 pairs kept) and keeps 97.8/98
   without corruption (1.5 SD: 84.8) — correct in simulation, but see its failure at low b on real data.
 
-## 5. How solid is this
+## 5. Implementation (toolbox code)
+- `fida.op_align_averages_phase_ml` (same signature and output convention as `op_align_averages_fd_jm_conj`;
+  fs = 0), selected by `preprocess(..., alignment='phase_ml')` in both the separate and the combine-first branch.
+- `processing_dmrs(..., alignment=..., lcmodel_shift_max=...)`; Step1: `cfg['dmrs_alignment']` (`'fida'` |
+  `'phase_ml'`) and `cfg['dmrs_lcmodel_shift_max']` (`None` = app default −0.2…+0.3 ppm; `0.08` recommended,
+  wrong-peak fits in 3–20 scans per cohort otherwise). Both need the python backend. Documented in
+  `README_dMRS.md`.
+- Tests (`tests/dmrs_preproc/test_strategies.py`): the production function equals the analysis strategy
+  bit-for-bit on synthetic data; on real data (20250630 E50) `preprocess(alignment='phase_ml')` gives the same
+  summed FID as the analysis patch; the default LCModel control file is unchanged and `shift_max` changes only the
+  two SHIF lines. `test_against_matlab.py`: 549 passed (default path unchanged; FILBAS is now compared by file
+  name, because the reference holds the absolute basis path of the checkout it was made from).
+- To assess the downstream impact, run Step1 twice into different `prep_foldername`s, once with
+  `dmrs_alignment='phase_ml'` (and the same `dmrs_lcmodel_shift_max` in both runs).
+
+## 6. All cohorts (`summary_strategies_{hc,hc_april,ctd,bdl}.md`, `fig_strategies_*.pdf`)
+Scans enumerated by `cohorts.py`: Method `special*`, water suppression on (`PVM_WsOnOff`; the CTD water references
+also have 4–8 repetitions), ≥ 16 ON/OFF pairs; coil type from the number of receive channels (CTD Nov 2025
+sessions: 2 channels = `'mouse'`, as in the CTD ScanList). For decays, one scan per (session, TM, b) (most
+repetitions, then the later scan; 15 repeats in CTD). 2 of 521 CTD scans could not be read (E30 of rat 1836: no
+fid; E43 of 20251210: truncated rawdata.job0). Basis sets exist for TM 41/150/250/500: CTD TM 120 and 245 use
+150 and 250, April TM 350 uses 250 (Step1's nearest-TM rule; same basis for all variants, so comparisons hold).
+CTD and BDL: 3 variants (current, `phase_ml`, none); April: all 7.
+
+| cohort | scans (subjects) | FID-A f SD lowest b / b = 30 | FWHM `phase_ml` better / equal / worse (p) | integral ratio NAA (Cr), all b | LCModel conc ratio, high b | ΔADC (between-session SD) |
+|---|---|---|---|---|---|---|
+| HC Jun/Jul | 84 (3) | 0.08 / 9.4 Hz | 63 / 18 / 3 (3e-11) | 0.998–1.005 (1.00–1.02) | 0.94–0.97 | +0.004 (0.008) |
+| HC April | 21 (1) | 1.2 / – Hz (b ≤ 22) | 17 / 1 / 3 (3e-4) | 1.00–1.02 (1.00–1.09) | 0.87–0.95 (b 1.5–22) | +0.028 (–; 3-point ADC) |
+| CTD | 519 (14) | 0.9 / 2.8 Hz | 101 / 291 / 127 (0.93) | 0.999–1.001 (0.998–1.000) | 1.00 | −0.0005 (0.012) |
+| BDL | 105 (5) | 0.11 / 7.5 Hz | 56 / 36 / 13 (3e-8) | 1.00–1.02 (0.99–1.01) | 0.97–0.99 | +0.003 (0.008) |
+
+- **Model-free check.** Complex integrals |Σ S| over ±0.2 ppm around NAA and Cr are unchanged by frequency jitter
+  inside the window and reduced only by phase incoherence. For HC, widening the NAA window from ±0.1 to ±0.4 ppm
+  keeps the ratio at 1.000 ± 0.007 (no area hidden in the broader lines' tails); at ±0.05 ppm it is 0.96–0.99
+  (not understood; the narrower window is most sensitive to the line centre).
+- **CTD**: the current FID-A fits stay at 0.5–1.9 Hz at all b and are white (lag-1 autocorrelation ≈ 0): no drift,
+  and no broadening for `phase_ml` to remove. The per-b median linewidths differ only by LCModel's 0.003-ppm
+  reporting step. The two strategies are equivalent there.
+- **April**: frequency fits are white too (lag-1 ≈ 0.1, no drift), but noisier at b = 0.05 (1.2 Hz vs 0.1 Hz in
+  June/July); the current pipeline broadens already at b = 4 (0.029 ppm vs 0.015). Its LCModel concentrations
+  are 7–12 % above `phase_ml` at b = 1.5–4 while the integrals are equal or lower; the ADC (only b = 0.05, 1.5, 4
+  ≤ 8 ms/µm², one rat) therefore shifts by +0.028 µm²/ms — the largest LCModel-linewidth effect seen.
+- **Phase correction is indispensable everywhere**: without it the NAA integral at b = 30 is 58 % (CTD), 43 %
+  (BDL) and 82 % (HC) of the aligned one.
+- **LCModel wrong-peak fits** with the default shift range, current pipeline: HC 2/84, April 1/21, CTD 20/519,
+  BDL 3/105.
+
+## 7. How solid is this
 - **n = 3 rats**, one session each; per-scan differences are consistent (63/84), the ADC shift is half the
   between-rat SD.
 - **No ground truth in vivo.** The decorrelation σ_Δ is estimated from a two-component fit whose noise-only
@@ -101,16 +157,22 @@ metric has a +3–5 % floor from leakage, compare strategies with each other).
 - **LCModel**: FWHM reported in 0.0015-ppm steps (ties); results depend on the constrained shift range.
 - **Python only**; `preprocess.py` is unchanged, the strategies are patched in for this study.
 
-## 6. Next steps
-1. Decide whether the 3.7 % high-b difference matters for the Step2 models; if yes, measure σ_Δ independently
-   (e.g. a scan with metabolite cycling, or a phantom with controlled motion).
-2. If `phase_ml` is adopted: add it to `preprocess.py` as an option (default unchanged, so `test_against_matlab`
-   still holds), then rerun Step1/Step2 for the HC data.
-3. Independently of the strategy: constrain the LCModel shift range in `lcmodel.py` (wrong-peak fits in 2/84
-   scans of the current pipeline).
+## 8. Next steps
+1. (Next chat) Downstream impact: run Step1 with `dmrs_alignment='phase_ml'` into a separate `prep_foldername`,
+   then the Step2 models, and compare with the default; use `dmrs_lcmodel_shift_max = 0.08` in both runs.
+2. Understand why LCModel quantifies broader lines higher (lineshape/baseline/MM interplay); a simulation with
+   known areas and broadened lines through the same LCModel control would settle which absolute value is right.
+3. Optional: measure the localized-vs-cancelling phase decorrelation σ_Δ independently (metabolite cycling or a
+   motion phantom).
+4. ~~Add `phase_ml` to `preprocess.py`~~ done (section 5); ~~constrain the LCModel shift~~ available as option.
 
 ## Rerun
 ```
+# all cohorts: --cohort hc | hc_april | ctd | bdl (CTD ~30 min with 3 variants on 8 workers)
+uv run python data_analysis/dmrs_combine_shots_first/run_variants.py --cohort ctd --out <dir> --workers 8 \
+    --variants separate phase_ml no_alignment
+uv run --with tabulate python data_analysis/dmrs_combine_shots_first/analyze_strategies.py <dir> \
+    --fig-dir data_analysis/dmrs_combine_shots_first --tag _ctd
 uv run python data_analysis/dmrs_combine_shots_first/run_variants.py --out <dir> --workers 8 \
     --variants separate no_alignment mrs4brain_pub phase_ml block_freq inner_phase phase_ml_mad   # ~10 min, 21 GB
 uv run --with tabulate python data_analysis/dmrs_combine_shots_first/analyze_strategies.py <dir> \
