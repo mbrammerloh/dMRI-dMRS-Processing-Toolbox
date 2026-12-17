@@ -2,7 +2,7 @@
 
 Start here in a new session; everything below is established, do not re-derive.
 
-## Done (2026-12-17, branch `dmrs-combination-strategy`, worktree `.claude/worktrees/dmrs-combination-strategy`)
+## Done (2026-12-17, branch `dmrs`, worktree `.claude/worktrees/dmrs`)
 Report: `COMBINATION_STRATEGIES.md`. Phase-only ML alignment is implemented as `cfg['dmrs_alignment'] =
 'phase_ml'` (default unchanged; optional `cfg['dmrs_lcmodel_shift_max'] = 0.08`). Checked on all cohorts
 (HC Jun/Jul + April, CTD, BDL; 729 scans): model-free integrals equal to the current pipeline, narrower lines where
@@ -12,10 +12,9 @@ into a separate prep_foldername with dmrs_alignment='phase_ml'). Scan enumeratio
 `cohorts.py`. The sections below describe the state before this exploration.
 
 ## State (2026-12-17)
-- Toolbox repo `~/Software/dMRI-dMRS-Processing-Toolbox`. Branches (unmerged, by user's choice):
-  `dmrs-python-preproc` (validated Python port of the compiled MATLAB preprocessing; report
-  `tests/dmrs_preproc/VALIDATION.md`) and `dmrs-combine-shots-first` (this folder; based on the first).
-  Worktree: `.claude/worktrees/dmrs-combine-shots-first`. Work on a new branch off `dmrs-combine-shots-first`.
+- Toolbox repo `~/Software/dMRI-dMRS-Processing-Toolbox`, branch `dmrs` (all dMRS work in one branch off main
+  since 2026-12-17: Python port of the compiled MATLAB preprocessing, report `tests/dmrs_preproc/VALIDATION.md`,
+  commit 069fe59; the EM3 alignment study in this folder, a83243a). Worktree: `.claude/worktrees/dmrs`.
 - Data: 84 HC metabolite scans (3 rats × TM {41,150,250,500} × b {0.05,1.5,4,8,15,22,30} ms/µm², NR 64–256 =
   32–128 ON/OFF pairs), enumerated by `tests/dmrs_preproc/hc_data.py:hc_scans()` (`s.is_metab`).
   Raw data via symlinks `<HC>/<session>/derivatives/matlab_reference_6838f04/raw_link/`.

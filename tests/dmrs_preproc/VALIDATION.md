@@ -1,6 +1,6 @@
 # Validation of the Python dMRS preprocessing port against the compiled MATLAB app
 
-Port: `src/dmri_dmrs_toolbox/dmrs/preproc/` (branch `dmrs-python-preproc`). Reference: the compiled app
+Port: `src/dmri_dmrs_toolbox/dmrs/preproc/` (commit 069fe59, branch `dmrs`). Reference: the compiled app
 `processing_dmrs_matlab` (MRS4Brain/FID-A scripts) of toolbox commit 6838f04, run with MATLAB Runtime R2025a on this
 machine. Data: all 96 dSPECIAL scans of the HC rats of 30 Jun, 4 Jul and 11 Jul 2025:
 - 84 metabolite scans: 3 rats × TM {41, 150, 250, 500} ms × 7 b-values, NR 64–256.

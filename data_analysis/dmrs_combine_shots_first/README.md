@@ -18,8 +18,7 @@ this differ from the current preprocessing, and what does it do to our data?
   ≤ 0.1 Hz). They broaden the lines. A better combination strategy is the topic of the follow-up exploration
   (`NEXT_combination_strategy.md`).
 
-Code: branch `dmrs-combine-shots-first` (based on `dmrs-python-preproc`, commit 069fe59 + this branch's
-commit), `src/dmri_dmrs_toolbox/dmrs/preproc/preprocess.py` (`combine_shots_first`),
+Code: branch `dmrs` (Python port 069fe59, this study a83243a), `src/dmri_dmrs_toolbox/dmrs/preproc/preprocess.py` (`combine_shots_first`),
 `data_analysis/dmrs_combine_shots_first/run_variants.py` and `analyze.py`.
 Data: the 84 HC metabolite scans of 30 Jun, 4 Jul and 11 Jul 2025 (3 rats × TM {41, 150, 250, 500} ms ×
 7 b-values).
@@ -209,7 +208,7 @@ assumption of independent ON/OFF phases therefore holds.
   diffusion models of Step2. One decay (Gln, combine first at 1.5 SD) has an LCModel concentration of 0 and no
   ADC.
 - **Variants run in Python only.** The EM3 bug means no MATLAB reference exists for the intended EM3 output. The
-  shared functions are the validated port (see `tests/dmrs_preproc/VALIDATION.md` on `dmrs-python-preproc`).
+  shared functions are the validated port (see `tests/dmrs_preproc/VALIDATION.md`).
 
 ## Rerun
 ```
