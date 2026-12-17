@@ -17,8 +17,8 @@ ORDER = ['separate', 'phase_ml', 'phase_ml_mad', 'block_freq', 'inner_phase', 'm
 LABEL = {'separate': 'current (FID-A f + φ)', 'phase_ml': 'φ only (ML)', 'phase_ml_mad': 'φ only + robust outliers',
          'block_freq': 'f per 8 shots + φ', 'inner_phase': 'φ of localized part',
          'mrs4brain_pub': 'MRS4Brain published (NAA)', 'no_alignment': 'no alignment'}
-SHORT = {'separate': 'current', 'phase_ml': 'φ ML', 'phase_ml_mad': 'φ ML\n+MAD', 'block_freq': 'block f',
-         'inner_phase': 'inner φ', 'mrs4brain_pub': 'MRS4B\nNAA', 'no_alignment': 'none'}
+SHORT = {'separate': 'current', 'phase_ml': 'φ\nML', 'phase_ml_mad': 'φ ML\n+MAD', 'block_freq': 'block\nf',
+         'inner_phase': 'inner\nφ', 'mrs4brain_pub': 'NAA\nwin', 'no_alignment': 'none'}
 COLOR = dict(zip(ORDER, ['#0072B2', '#D55E00', '#E69F00', '#009E73', '#56B4E9', '#000000', '#CC79A7']))
 MARKER = dict(zip(ORDER, ['o', 's', 'D', '^', 'v', 'P', 'X']))
 DASH = dict(zip(ORDER, ['-', '--', (0, (5, 1, 1, 1)), ':', (0, (3, 1, 1, 1, 1, 1)), (0, (1, 1)), (0, (6, 2))]))
@@ -139,6 +139,8 @@ def plot(scans, a, order, fig_dir):
     axs[0].set(xlabel='b (ms/µm²)', ylabel='linewidth (ppm)')
     axs[1].set(xlabel='b (ms/µm²)', ylabel='rejected pairs (%)')
     axs[2].set(xlabel='b (ms/µm²)', ylabel='NAA peak / NAA peak at b = 0.05', yscale='log')
+    axs[2].set_yticks([0.3, 0.5, 1.0], ['0.3', '0.5', '1'], minor=False)
+    axs[2].set_yticks([], minor=True)
     pa = a.pivot_table(index=['session', 'tm', 'metabolite'], columns='variant', values='adc')
     others = order[1:]
     for i, v in enumerate(others):

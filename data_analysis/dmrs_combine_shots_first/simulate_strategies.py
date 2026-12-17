@@ -87,11 +87,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--seeds', type=int, default=5)
     ap.add_argument('--workers', type=int, default=8)
+    ap.add_argument('--summarise', action='store_true', help='only rebuild the markdown from the existing csv')
     args = ap.parse_args()
-    jobs = [(sc, sd, c, s) for sc in SCENARIOS for sd in (0, 20, 45) for c in (0.0, 0.1) for s in range(args.seeds)]
-    with ProcessPoolExecutor(args.workers) as ex:
-        df = pd.DataFrame([r for rows in ex.map(one, jobs) for r in rows])
-    df.to_csv(HERE / 'simulate_strategies.csv', index=False)
+    if args.summarise:
+        df = pd.read_csv(HERE / 'simulate_strategies.csv')
+    else:
+        jobs = [(sc, sd, c, s) for sc in SCENARIOS for sd in (0, 20, 45) for c in (0.0, 0.1)
+                for s in range(args.seeds)]
+        with ProcessPoolExecutor(args.workers) as ex:
+            df = pd.DataFrame([r for rows in ex.map(one, jobs) for r in rows])
+        df.to_csv(HERE / 'simulate_strategies.csv', index=False)
     out = []
     for q in ('amplitude_ratio', 'leakage', 'kept'):
         t = df.groupby(['scenario', 'sigma_delta', 'corrupt', 'strategy'])[q].agg(['mean', 'std']).round(3)

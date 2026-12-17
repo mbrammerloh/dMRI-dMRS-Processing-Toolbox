@@ -2,6 +2,14 @@
 
 Start here in a new session; everything below is established, do not re-derive.
 
+## Done (2026-12-17, branch `dmrs-combination-strategy`, worktree `.claude/worktrees/dmrs-combination-strategy`)
+Report: `COMBINATION_STRATEGIES.md`. Recommendation: phase-only ML alignment (`phase_ml` in `strategies.py`):
+FWHM 0.018 vs 0.024 ppm, S/N 20 vs 18, but 3.7 % lower high-b concentrations than the current pipeline
+(ADC +0.004 µm²/ms), and which is closer to the truth is open. Rejected: robust MAD outliers, block frequency,
+localized-part phase, MRS4Brain published NAA window. LCModel needs a constrained shift range (wrong-peak fits).
+Next: user decides on the 3.7 % question, then port `phase_ml` into `preprocess.py` as an option (default
+unchanged). The sections below describe the state before this exploration.
+
 ## State (2026-12-17)
 - Toolbox repo `~/Software/dMRI-dMRS-Processing-Toolbox`. Branches (unmerged, by user's choice):
   `dmrs-python-preproc` (validated Python port of the compiled MATLAB preprocessing; report

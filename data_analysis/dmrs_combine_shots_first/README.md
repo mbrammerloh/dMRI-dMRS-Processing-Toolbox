@@ -222,5 +222,5 @@ uv run pytest tests/dmrs_preproc/test_combine_shots_first.py
 ```
 
 ## Next step
-Test phase-only alignment (frequency fixed or block-wise) against the current pipeline with the same metrics.
-Show this to E. Mougel together with the EM3 save bug.
+Done 2026-12-17: see `COMBINATION_STRATEGIES.md` (recommendation: phase-only ML alignment; open item: 3.7 % lower
+high-b concentrations than the current pipeline). Show this to E. Mougel together with the EM3 save bug.
