@@ -110,6 +110,38 @@ Script: `plot_example_spectra.py`.
   high b (the true drift is ≈ 0.1 Hz, as seen at b = 50). Examples: phase-only alignment, or a frequency fitted
   once per block of shots. This is not tested yet.
 
+## 4b. Impact on the CRLB (LCModel %SD) of tNAA, tCr, tCho, Glu, Ins, Gln and Tau
+![crlb](fig_crlb.png)
+
+Median %SD per b (12 scans per point). Code: `crlb.py`; tables: `crlb_summary.md`.
+
+**Conclusion.** The alignment strategy barely changes the CRLBs. It is therefore not where the strategies differ:
+they differ in linewidth and in bias (section 4), not in precision.
+
+| | tNAA | tCr | tCho | Glu | Ins | Gln | Tau |
+|---|---|---|---|---|---|---|---|
+| median %SD: current / EM3 2 SD / no alignment | 2 / 2 / 2 | 3 / 3 / 2 | 7 / 7 / 7 | 4 / 4 / 4 | 4 / 4 / 4 | 15 / 15.5 / 12.5 | 7 / 7 / 6.5 |
+| EM3 2 SD vs current: %SD lower / equal / higher | 6 / 59 / 19 | 8 / 58 / 18 | 16 / 25 / 43 | 11 / 55 / 18 | 14 / 46 / 24 | 35 / 14 / 35 | 26 / 33 / 25 |
+| no alignment vs current: %SD lower / equal / higher | 9 / 66 / 9 | 13 / 64 / 7 | 32 / 34 / 18 | 13 / 62 / 9 | 25 / 53 / 6 | 54 / 13 / 17 | 30 / 40 / 14 |
+| fits with %SD ≥ 20 %: current / EM3 / no alignment | 0 / 2 / 0 | 0 / 2 / 0 | 3 / 5 / 1 | 0 / 2 / 0 | 0 / 2 / 0 | 22 / 30 / 17 | 5 / 7 / 3 |
+
+- **EM3 (combine first)** makes the CRLBs slightly worse. The clearest case is tCho (higher %SD in 43 of 84 fits,
+  Wilcoxon p = 3e-4; at b = 30, 14.5 vs 11.5 %). tNAA and tCr are 19/84 and 18/84 higher. It adds unreliable fits
+  (Gln 30 vs 22 of 84).
+- **No alignment** has slightly lower CRLBs (Gln: lower in 54/84 fits, p = 6e-3; tCho, Ins, Tau similar). This
+  is not a gain in data quality. Its absolute CRLB (%SD × conc) falls with b by the same factor as its
+  concentration estimate:
+
+  | b (ms/µm²) | 0.05 | 1.5 | 4 | 8 | 15 | 22 | 30 |
+  |---|---|---|---|---|---|---|---|
+  | absolute CRLB ratio to current | 1.00 | 0.95 | 0.90 | 0.84 | 0.82 | 0.86 | 0.79 |
+  | concentration ratio to current | 1.01 | 0.96 | 0.93 | 0.87 | 0.87 | 0.87 | 0.81 |
+
+  This is the high-b signal loss of the uncorrected phase scatter (biased ADC, section 4). The CRLB, a precision
+  measure, cannot see this bias.
+- **Caveat: resolution.** LCModel reports %SD as whole percent (2–4 % for tNAA, tCr, Glu, Ins), so most
+  comparisons for these metabolites are ties. Differences below ~1 percentage point are not resolvable.
+
 ## 5. How solid is this
 - **Sample size.** n = 3 rats, 84 scans, one session each. The linewidth difference is consistent across scans
   (56/84 worse, 12 better).
@@ -127,6 +159,7 @@ Script: `plot_example_spectra.py`.
 ```
 uv run python data_analysis/dmrs_combine_shots_first/run_variants.py --out <dir> --workers 8   # ~3 min
 uv run python data_analysis/dmrs_combine_shots_first/analyze.py <dir>
+uv run python data_analysis/dmrs_combine_shots_first/crlb.py <dir>
 uv run pytest tests/dmrs_preproc/test_combine_shots_first.py
 ```
 
