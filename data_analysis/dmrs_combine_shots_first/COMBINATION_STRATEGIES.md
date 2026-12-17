@@ -30,7 +30,7 @@ higher; because that broadening grows with b, the current pipeline carries a b-d
 
 Linewidth and S/N: medians of the constrained LCModel pass (section 3), 84 scans (S/N: all b).
 
-Code: toolbox repo, commits c8fb60d, ac953bd and 5c30c97 on branch `dmrs`
+Code: toolbox repo, commits c8fb60d, ac953bd and 5c30c97 (in main since 2026-12-17)
 (on top of the EM3 study a83243a): `data_analysis/dmrs_combine_shots_first/strategies.py`,
 `run_variants.py`, `analyze_strategies.py`, `simulate_strategies.py`, `tests/dmrs_preproc/test_strategies.py`.
 Data: `/media/localadmin/DATA/data/HC/combination_strategies/` (21 GB; `metrics.csv` copied here as

@@ -18,7 +18,7 @@ this differ from the current preprocessing, and what does it do to our data?
   ≤ 0.1 Hz). They broaden the lines. A better combination strategy is the topic of the follow-up exploration
   (`NEXT_combination_strategy.md`).
 
-Code: branch `dmrs` (Python port 069fe59, this study a83243a), `src/dmri_dmrs_toolbox/dmrs/preproc/preprocess.py` (`combine_shots_first`),
+Code: commits 069fe59 (Python port) and a83243a (this study), in main since 2026-12-17; `src/dmri_dmrs_toolbox/dmrs/preproc/preprocess.py` (`combine_shots_first`),
 `data_analysis/dmrs_combine_shots_first/run_variants.py` and `analyze.py`.
 Data: the 84 HC metabolite scans of 30 Jun, 4 Jul and 11 Jul 2025 (3 rats × TM {41, 150, 250, 500} ms ×
 7 b-values).
