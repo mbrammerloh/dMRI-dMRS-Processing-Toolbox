@@ -67,12 +67,15 @@ def coord_numeric_max_rel(kr, kn):
 
 
 def control_core(path, root):
-    """CONTROL lines with the output root replaced and the TITLE date removed."""
+    """CONTROL lines with the output root replaced, the TITLE date removed and FILBAS reduced to the basis file name
+    (its directory depends on the checkout the references were made from)."""
     out = []
     for l in Path(path).read_text().splitlines():
         l = l.replace(str(root), '<OUT>')
         if l.startswith(' TITLE = '):
             l = re.sub(r' \d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2}\'$', " <DATE>'", l)
+        if l.startswith(' FILBAS = '):
+            l = " FILBAS = '<BASIS_DIR>/" + l.rstrip("'").rsplit('/', 1)[-1] + "'"
         out.append(l)
     return out
 

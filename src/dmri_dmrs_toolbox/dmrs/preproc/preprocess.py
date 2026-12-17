@@ -11,8 +11,8 @@ import os
 import numpy as np
 
 from .bruker import save_study
-from .fida import (convert_study_job0, matlab_squeeze, op_align_averages_fd_jm_conj, op_rmbadaverages_jm,
-                   sum_rows_sequential)
+from .fida import (convert_study_job0, matlab_squeeze, op_align_averages_fd_jm_conj, op_align_averages_phase_ml,
+                   op_rmbadaverages_jm, sum_rows_sequential)
 from .matlab_compat import colon
 
 LB_ALL = 10
@@ -50,11 +50,15 @@ def _lb(fida, factor):
 
 
 def preprocess(folder_results, expnb, phi=5.6, job0=1, qc_plots=True, fit_info=None, combine_shots_first=False,
-               outlier_nsd_combined=OUTLIER_NSD_COMBINED):
+               outlier_nsd_combined=OUTLIER_NSD_COMBINED, alignment='fida'):
     """Stage b for one scan. Writes processed/*_processed.mat and processed/sum/SUM_*_processed.mat.
 
     combine_shots_first=False: compiled MATLAB app (ON and OFF aligned and cleaned separately, then summed).
-    combine_shots_first=True: EM3 variant (ON+OFF summed first, pair sums aligned and cleaned, 2-SD threshold)."""
+    combine_shots_first=True: EM3 variant (ON+OFF summed first, pair sums aligned and cleaned, 2-SD threshold).
+    alignment='fida': FID-A frequency + phase fit per shot (compiled MATLAB app). alignment='phase_ml': phase only,
+    closed-form ML (op_align_averages_phase_ml); narrower lines at high b, see COMBINATION_STRATEGIES.md."""
+    if alignment not in ('fida', 'phase_ml'):
+        raise ValueError(f"alignment must be 'fida' or 'phase_ml', got {alignment!r}")
     folder_results = str(folder_results)
     if job0 == 0:
         pattern = '*ser.mat'
@@ -87,7 +91,8 @@ def preprocess(folder_results, expnb, phi=5.6, job0=1, qc_plots=True, fit_info=N
             out0c = out0b.copy()
             out0c.fids = out0a.fids + out0b.fids
             fc = [] if fit_info is not None else None
-            out1clb, fsc, phsc = op_align_averages_fd_jm_conj(_lb(out0c, lb_on), 4.7 + SPECTRAL_REG_INF,
+            align = op_align_averages_fd_jm_conj if alignment == 'fida' else op_align_averages_phase_ml
+            out1clb, fsc, phsc = align(_lb(out0c, lb_on), 4.7 + SPECTRAL_REG_INF,
                                                               4.7 + SPECTRAL_REG_SUP, 0.5, 'y', fit_info=fc)
             if fit_info is not None:
                 fit_info.update(c=fc)
@@ -109,10 +114,9 @@ def preprocess(folder_results, expnb, phi=5.6, job0=1, qc_plots=True, fit_info=N
 
         fa = [] if fit_info is not None else None
         fb = [] if fit_info is not None else None
-        out1alb, fsa, phsa = op_align_averages_fd_jm_conj(out0alb, 4.7 + SPECTRAL_REG_INF, 4.7 + SPECTRAL_REG_SUP,
-                                                          0.5, 'y', fit_info=fa)
-        out1blb, fsb, phsb = op_align_averages_fd_jm_conj(out0blb, 4.7 + SPECTRAL_REG_INF, 4.7 + SPECTRAL_REG_SUP,
-                                                          0.5, 'y', fit_info=fb)
+        align = op_align_averages_fd_jm_conj if alignment == 'fida' else op_align_averages_phase_ml
+        out1alb, fsa, phsa = align(out0alb, 4.7 + SPECTRAL_REG_INF, 4.7 + SPECTRAL_REG_SUP, 0.5, 'y', fit_info=fa)
+        out1blb, fsb, phsb = align(out0blb, 4.7 + SPECTRAL_REG_INF, 4.7 + SPECTRAL_REG_SUP, 0.5, 'y', fit_info=fb)
         if fit_info is not None:
             fit_info.update(a=fa, b=fb)
         out1a, out1b = _lb(out1alb, lb_off), _lb(out1blb, lb_off)

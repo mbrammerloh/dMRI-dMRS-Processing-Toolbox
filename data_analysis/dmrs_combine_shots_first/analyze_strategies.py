@@ -27,8 +27,38 @@ B_ADC_MAX = 8000          # s/mm^2: ADC from b <= 8 ms/um^2
 SHIFT_FAIL = 0.08         # ppm: default LCModel pass locked on a wrong singlet
 
 
+INT_WINDOWS = {'naa_int': (2.01, 0.2), 'cr_int': (3.03, 0.2)}   # centre, half-width (ppm)
+
+
+def peak_integrals(sum_mat):
+    """Model-free complex integrals |sum S| over +-0.2 ppm around NAA and Cr: unchanged by frequency jitter within
+    the window (unlike peak heights), reduced only by phase incoherence; noise-biased upwards at low SNR."""
+    from dmri_dmrs_toolbox.dmrs.preproc.preprocess import _load
+    st = _load(sum_mat)
+    fid = np.ravel(np.asarray(st['data']['real'])) + 1j * np.ravel(np.asarray(st['data']['imag']))
+    spec = np.fft.fftshift(np.fft.fft(fid)) / float(np.ravel(st['params']['nt'])[0])
+    ppm = 4.7 - np.fft.fftshift(np.fft.fftfreq(fid.size, 1 / 5000.0)) / 400.264
+    return {k: float(abs(spec[np.abs(ppm - c) < w].sum())) for k, (c, w) in INT_WINDOWS.items()}
+
+
+def add_integrals(scans, d):
+    rows = []
+    for _, r in scans.iterrows():
+        f = list((d / r.variant / str(r.session) / str(r.scan_id) / 'processed' / 'sum').glob('SUM_*.mat'))
+        rows.append(peak_integrals(f[0]) if f else dict.fromkeys(INT_WINDOWS, np.nan))
+    return pd.concat([scans.reset_index(drop=True), pd.DataFrame(rows)], axis=1)
+
+
+def decay_rows(df):
+    """One scan per (variant, session, TM, b): most repetitions, then the later scan (repeated CTD acquisitions)."""
+    key = ['variant', 'session', 'tm', 'bvalue']
+    best = df.drop_duplicates(key + ['scan_id']).sort_values(['nrep', 'scan_id']).drop_duplicates(key, keep='last')
+    return df.merge(best[key + ['scan_id']], on=key + ['scan_id'])
+
+
 def adc_table(df, col='conc_c'):
     rows = []
+    df = decay_rows(df)
     for (v, sess, tm, m), g in df.groupby(['variant', 'session', 'tm', 'metabolite']):
         g = g.sort_values('bvalue')
         s0 = g.loc[g.bvalue == g.bvalue.min(), col].iloc[0]
@@ -37,7 +67,8 @@ def adc_table(df, col='conc_c'):
         y = np.log(lo[col].to_numpy() / s0)
         adc = -np.polyfit(b, y, 1)[0] if np.all(np.isfinite(y)) and len(b) > 1 else np.nan
         s_hi = g.loc[g.bvalue == g.bvalue.max(), col].iloc[0] / s0
-        rows.append(dict(variant=v, session=sess, tm=tm, metabolite=m, adc=adc, s_bmax=s_hi))
+        rows.append(dict(variant=v, session=sess, subject=g.subject.iloc[0] if 'subject' in g else sess, tm=tm,
+                         metabolite=m, adc=adc, s_bmax=s_hi))
     return pd.DataFrame(rows)
 
 
@@ -45,6 +76,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('dir')
     ap.add_argument('--fig-dir', default=None)
+    ap.add_argument('--tag', default='', help='suffix of the figure and summary file names, e.g. _ctd')
     args = ap.parse_args()
     d = Path(args.dir)
     df = pd.read_csv(d / 'metrics.csv')
@@ -53,12 +85,20 @@ def main():
     scans = df.drop_duplicates(['session', 'scan_id', 'variant']).copy()
     scans['rej_frac'] = scans.n_rejected / scans.n_pairs
     scans['lcm_fail'] = scans.data_shift_ppm.abs() > SHIFT_FAIL
-    s0 = scans[scans.bvalue == scans.bvalue.min()].set_index(['session', 'tm', 'variant']).naa_peak
-    scans['naa_peak_rel'] = scans.naa_peak / s0.reindex(
-        pd.MultiIndex.from_frame(scans[['session', 'tm', 'variant']])).to_numpy()
-    out = [f'# Shot-combination strategies: {scans.session.nunique()} rats, {len(scans) // len(order)} scans\n',
-           'Constrained LCModel pass (shift ±0.08 ppm) unless stated. Medians over the 12 scans per b '
-           '(3 rats × 4 TM).\n']
+    scans = add_integrals(scans, d)
+    if 'subject' not in scans:
+        scans['subject'] = scans.session
+        df['subject'] = df.session
+    dec = decay_rows(scans)
+    bmin = dec.groupby(['session', 'tm', 'variant']).bvalue.transform('min')
+    s0 = dec[dec.bvalue == bmin].set_index(['session', 'tm', 'variant']).naa_peak
+    dec['naa_peak_rel'] = dec.naa_peak / s0.reindex(pd.MultiIndex.from_frame(dec[['session', 'tm', 'variant']])).to_numpy()
+    cohort = ', '.join(sorted(scans.cohort.unique())) if 'cohort' in scans else 'hc'
+    n_b = scans[scans.variant == order[0]].groupby('bvalue').size()
+    out = [f'# Shot-combination strategies, cohort {cohort}: {scans.subject.nunique()} subjects, '
+           f'{scans.session.nunique()} sessions, {len(scans) // len(order)} scans\n',
+           'Constrained LCModel pass (shift ±0.08 ppm) unless stated. Medians over the scans per b (n per b: ' +
+           ', '.join(f'{b / 1000:g}: {n}' for b, n in n_b.items()) + ').\n']
 
     # 1. spectral quality per b
     for q, name, agg in [('fwhm_ppm_c', 'LCModel FWHM (ppm), median', 'median'),
@@ -88,6 +128,19 @@ def main():
                      f'{(dsn > 0).sum()} / {(dsn == 0).sum()} / {(dsn < 0).sum()} | {pk:.3f} |')
     out.append('### Paired comparison with the current pipeline (per scan)\n\n' + '\n'.join(lines) + '\n')
 
+    # 2b. LCModel concentration vs model-free integral, ratio to current per b
+    w = scans.pivot_table(index=['session', 'scan_id', 'bvalue'], columns='variant', values=['naa_int', 'cr_int'])
+    c = df[df.metabolite.isin(['NAA+NAAG', 'Cr+PCr'])].pivot_table(
+        index=['session', 'scan_id', 'bvalue'], columns=['metabolite', 'variant'], values='conc_c')
+    t = {}
+    for v in order[1:]:
+        t[f'{v}: NAA int'] = (w['naa_int'][v] / w['naa_int']['separate']).groupby(level='bvalue').median()
+        t[f'{v}: NAA LCM'] = (c['NAA+NAAG'][v] / c['NAA+NAAG']['separate']).groupby(level='bvalue').median()
+        t[f'{v}: Cr int'] = (w['cr_int'][v] / w['cr_int']['separate']).groupby(level='bvalue').median()
+        t[f'{v}: Cr LCM'] = (c['Cr+PCr'][v] / c['Cr+PCr']['separate']).groupby(level='bvalue').median()
+    out.append('### Ratio to current: model-free integral (±0.2 ppm) vs LCModel concentration, median per b\n\n'
+               + pd.DataFrame(t).round(3).to_markdown() + '\n')
+
     # 3. concentrations: %SD and change vs current, b <= 1.5 vs b >= 15
     c = df.pivot_table(index=['session', 'scan_id', 'bvalue', 'metabolite'], columns='variant',
                        values=['conc_c', 'sd_pct_c'])
@@ -104,23 +157,27 @@ def main():
     a = adc_table(df)
     pa = a.pivot_table(index=['session', 'tm', 'metabolite'], columns='variant', values=['adc', 's_bmax'])
     between = a[a.variant == 'separate'].groupby(['tm', 'metabolite']).adc.std().median()
-    lines = ['| variant | median ADC (µm²/ms) | median ΔADC vs current | 90th pct |ΔADC| | median S(30)/S(0.05) | '
-             'median ΔS(30)/S(0.05) | ΔS(30)/S(0.05) per rat |', '|---|---|---|---|---|---|---|']
+    sub = a[a.variant == 'separate'].groupby(['session', 'tm', 'metabolite']).subject.first()
+    lines = ['| variant | median ADC (µm²/ms) | median ΔADC vs current | 90th pct |ΔADC| | median S(bmax)/S(bmin) | '
+             'median ΔS(bmax)/S(bmin) | ΔS(bmax)/S(bmin) per subject |', '|---|---|---|---|---|---|---|']
     for v in order:
         dadc = pa['adc'][v] - pa['adc']['separate']
         ds = pa['s_bmax'][v] - pa['s_bmax']['separate']
-        per_rat = ds.groupby(level='session').median()
+        per = ds.groupby(sub.reindex(ds.index).to_numpy()).median()
+        per_txt = (' / '.join(f'{x:+.3f}' for x in per) if len(per) <= 6 else
+                   f'{(per < 0).sum()} lower, {(per > 0).sum()} higher of {len(per)}')
         lines.append(f'| {LABEL[v]} | {pa["adc"][v].median():.4f} | {dadc.median():+.4f} | '
                      f'{dadc.abs().quantile(0.9):.4f} | {pa["s_bmax"][v].median():.3f} | {ds.median():+.3f} | '
-                     + ' / '.join(f'{x:+.3f}' for x in per_rat) + ' |')
-    out.append(f'### Diffusion (3 rats × 4 TM × 7 metabolites = 84 decays)\n\nBetween-rat SD of the ADC (current, '
-               f'median over TM × metabolite): {between:.4f} µm²/ms\n\n' + '\n'.join(lines) + '\n')
-    (d / 'summary_strategies.md').write_text('\n'.join(out))
+                     f'{per_txt} |')
+    out.append(f'### Diffusion ({len(pa)} decays: session × TM × metabolite; ADC from b ≤ 8 ms/µm²)\n\n'
+               f'Between-session SD of the ADC (current, median over TM × metabolite): {between:.4f} µm²/ms\n\n'
+               + '\n'.join(lines) + '\n')
+    (d / f'summary_strategies{args.tag}.md').write_text('\n'.join(out))
     print('\n'.join(out))
-    plot(scans, a, order, Path(args.fig_dir or d))
+    plot(scans, dec, a, order, Path(args.fig_dir or d), args.tag)
 
 
-def plot(scans, a, order, fig_dir):
+def plot(scans, dec, a, order, fig_dir, tag=''):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -135,10 +192,11 @@ def plot(scans, a, order, fig_dir):
         kw = dict(color=COLOR[v], marker=MARKER[v], ls=DASH[v], lw=1.5, ms=4, label=LABEL[v])
         axs[0].plot(b, g.groupby('bvalue').fwhm_ppm_c.median().to_numpy(), **kw)
         axs[1].plot(b, 100 * g.groupby('bvalue').rej_frac.mean().to_numpy(), **kw)
-        axs[2].plot(b, g.groupby('bvalue').naa_peak_rel.median().to_numpy(), **kw)
+        h = dec[dec.variant == v].groupby('bvalue').naa_peak_rel.median()
+        axs[2].plot(h.index / 1000, h.to_numpy(), **kw)
     axs[0].set(xlabel='b (ms/µm²)', ylabel='linewidth (ppm)')
     axs[1].set(xlabel='b (ms/µm²)', ylabel='rejected pairs (%)')
-    axs[2].set(xlabel='b (ms/µm²)', ylabel='NAA peak / NAA peak at b = 0.05', yscale='log')
+    axs[2].set(xlabel='b (ms/µm²)', ylabel='NAA peak / NAA peak at lowest b', yscale='log')
     axs[2].set_yticks([0.3, 0.5, 1.0], ['0.3', '0.5', '1'], minor=False)
     axs[2].set_yticks([], minor=True)
     pa = a.pivot_table(index=['session', 'tm', 'metabolite'], columns='variant', values='adc')
@@ -156,7 +214,7 @@ def plot(scans, a, order, fig_dir):
     fig.legend(*axs[0].get_legend_handles_labels(), loc='outside lower center', ncol=3, frameon=False)
     fig_dir.mkdir(parents=True, exist_ok=True)
     for ext in ('pdf', 'png'):
-        fig.savefig(fig_dir / f'fig_strategies.{ext}', dpi=200)
+        fig.savefig(fig_dir / f'fig_strategies{tag}.{ext}', dpi=200)
 
 
 if __name__ == '__main__':

@@ -36,7 +36,12 @@ def write_raw(path, real, imag, volume, tramp=1, ID=''):
         f.write(''.join(lines))
 
 
-def write_control(path, filename_raw, basis_set, results_dir, raw_dir, title_time=None):
+def write_control(path, filename_raw, basis_set, results_dir, raw_dir, title_time=None, shift_max=None):
+    """shift_max=None: the compiled app's shift range (SHIFMN = -0.2,-0.1, SHIFMX = 0.3,0.3). A number (ppm)
+    constrains both passes to +-shift_max: with the default range LCModel sometimes references a wrong singlet in
+    high-b spectra (data shift 0.12-0.15 ppm, FWHM ~0.2 ppm); see COMBINATION_STRATEGIES.md."""
+    shifmn, shifmx = ('-0.2,-0.1', '0.3,0.3') if shift_max is None else (f'{-shift_max},{-shift_max}',
+                                                                           f'{shift_max},{shift_max}')
     use1 = ['NAA', 'Cr', 'PCr', 'Tau', 'Gln', 'Ins', 'PCho']
     s = [' $LCMODL\n', ' ATTH2O = 1.0\n', ' NCOMBI = 4\n',
          " CHCOMB(1) = 'NAA+NAAG'\n", " CHCOMB(2) = 'Glu+Gln'\n", " CHCOMB(3) = 'GPC+PCho'\n",
@@ -48,7 +53,7 @@ def write_control(path, filename_raw, basis_set, results_dir, raw_dir, title_tim
           ' HZPPPM = %.3f\n' % 400.264, ' LCOORD = 9\n', " NAMREL = 'Cr+PCr'\n", ' NCALIB = 0\n',
           ' NUNFIL = %i\n' % 2048, " PGNORM = 'US'\n", ' PPMEND = %1.2f\n' % 0.2, ' PPMST = %1.2f\n' % 4.3,
           ' RFWHM = 1.8\n', ' VITRO = F\n', ' WCONC = %1.2f\n' % 44444, ' NEACH = 999\n',
-          ' SHIFMN = -0.2,-0.1\n', ' SHIFMX = 0.3,0.3\n', ' KEY = %i\n' % 210387309,
+          f' SHIFMN = {shifmn}\n', f' SHIFMX = {shifmx}\n', ' KEY = %i\n' % 210387309,
           " OWNER = 'Center for Biomedical Imaging, Lausanne'\n", f" FILBAS = '{basis_set}'\n",
           ' DEGPPM = 0\n', ' DEGZER = 0\n', ' SDDEGP = 10\n', ' SDDEGZ = 10\n',
           f" TITLE = '{filename_raw} {title_time or matlab_datetime_now()}'\n",
@@ -61,7 +66,7 @@ def write_control(path, filename_raw, basis_set, results_dir, raw_dir, title_tim
         f.write(''.join(s))
 
 
-def quantify(folder_results, scan_id, basis_set, lcm_path, run_lcmodel=True):
+def quantify(folder_results, scan_id, basis_set, lcm_path, run_lcmodel=True, shift_max=None):
     """Stage c for one scan: write .RAW (raw/) and .CONTROL (quantified/), then run LCModel."""
     folder_results = str(folder_results)
     foldersum = os.path.join(folder_results, 'processed', 'sum')
@@ -84,7 +89,7 @@ def quantify(folder_results, scan_id, basis_set, lcm_path, run_lcmodel=True):
     volume = float(np.ravel(p['vox1'])[0]) * float(np.ravel(p['vox2'])[0]) * float(np.ravel(p['vox3'])[0])
     write_raw(os.path.join(raw_dir, filename_raw + '.RAW'), real, imag, volume)
     control = os.path.join(results_dir, filename_raw + '.CONTROL')
-    write_control(control, filename_raw, str(basis_set), results_dir, raw_dir)
+    write_control(control, filename_raw, str(basis_set), results_dir, raw_dir, shift_max=shift_max)
     if run_lcmodel:
         subprocess.run(f'./lcmodel < "{control}"', shell=True, cwd=str(lcm_path),
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

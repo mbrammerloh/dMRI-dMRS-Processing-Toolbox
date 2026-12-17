@@ -139,3 +139,57 @@ def test_combine_strategies_run_and_keep_pairs_consistent():
         # localized signal recovered, outer cancelled: the projection on 2*INNER dominates the one on OUTER
         outer_perp = OUTER - np.vdot(INNER, OUTER) / np.vdot(INNER, INNER) * INNER
         assert abs(np.vdot(INNER, s)) > 3 * abs(np.vdot(outer_perp, s))
+
+
+# --- the production option: preprocess(alignment='phase_ml'), lcmodel shift_max -----------------------------------
+
+def test_fida_phase_ml_equals_analysis_strategy():
+    rng = np.random.default_rng(7)
+    x = lb(series(shots(INNER, rng.normal(0, 1.0, 48), 0.2, rng) + shots(OUTER, rng.normal(0, 1.0, 48), 0, rng)))
+    out, fs, phs = fida.op_align_averages_phase_ml(x, *S.WIN, S.TMAX, 'y')
+    ref, f_ref, ph_ref = S.apply(x, *S.estimate(x, S.STRATEGIES['phase_ml']))
+    assert np.all(fs == 0) and fs.shape == (48, 1)
+    assert np.allclose(phs, ph_ref, atol=1e-9)
+    assert np.allclose(out.fids, ref.fids, rtol=0, atol=1e-12 * np.abs(ref.fids).max())
+
+
+def test_preprocess_rejects_unknown_alignment(tmp_path):
+    from dmri_dmrs_toolbox.dmrs.preproc.preprocess import preprocess
+    with pytest.raises(ValueError, match='alignment'):
+        preprocess(tmp_path, 1, alignment='phase')
+
+
+def test_lcmodel_control_shift_range(tmp_path):
+    from dmri_dmrs_toolbox.dmrs.preproc.lcmodel import write_control
+    args = ('x', 'basis.BASIS', str(tmp_path), str(tmp_path))
+    write_control(tmp_path / 'a', *args, title_time='t')
+    write_control(tmp_path / 'b', *args, title_time='t', shift_max=0.08)
+    a, b = (tmp_path / 'a').read_text().splitlines(), (tmp_path / 'b').read_text().splitlines()
+    assert ' SHIFMN = -0.2,-0.1' in a and ' SHIFMX = 0.3,0.3' in a           # compiled-app default unchanged
+    diff = [(x, y) for x, y in zip(a, b) if x != y]
+    assert diff == [(' SHIFMN = -0.2,-0.1', ' SHIFMN = -0.08,-0.08'), (' SHIFMX = 0.3,0.3', ' SHIFMX = 0.08,0.08')]
+
+
+@pytest.mark.hc_data
+def test_preprocess_phase_ml_matches_analysis_patch(tmp_path):
+    from conftest import requires_hc  # noqa: F401  (skip logic lives in the marker)
+    from hc_data import hc_scans
+    from dmri_dmrs_toolbox.dmrs.preproc import preprocess as P
+    from dmri_dmrs_toolbox.dmrs.preproc.bruker import create_study
+    s = next((x for x in hc_scans(['20250630']) if x.scan_id == 50), None)
+    if s is None:
+        pytest.skip('HC data not available')
+    sums = []
+    for mode in ('option', 'patch'):
+        d = tmp_path / mode
+        create_study(s.raw_link, d, s.scan_id, 'rat')
+        if mode == 'option':
+            P.preprocess(d, s.scan_id, qc_plots=False, alignment='phase_ml')
+        else:
+            with S.Patch(P, 'phase_ml'):
+                P.preprocess(d, s.scan_id, qc_plots=False)
+        st = P._load(next((d / 'processed' / 'sum').glob('SUM_*.mat')))
+        sums.append(np.ravel(st['data']['real']) + 1j * np.ravel(st['data']['imag']))
+        fp = P._load(next((d / 'processed').glob('*_processed.mat')))['fidaprocess']
+        assert np.all(np.ravel(fp['fsa']) == 0) and np.all(np.ravel(fp['fsb']) == 0)
+    assert np.allclose(sums[0], sums[1], rtol=0, atol=1e-9 * np.abs(sums[1]).max())

@@ -25,6 +25,15 @@ The port reproduces the compiled MATLAB app of toolbox commit 6838f04, including
 E. Mougel's EM3 script). It is off by default because it degraded the HC spectra; see
 `data_analysis/dmrs_combine_shots_first/README.md`.
 
+`cfg['dmrs_alignment'] = 'phase_ml'` (default `'fida'`) replaces FID-A's per-shot frequency + phase fit by a
+phase-only, closed-form maximum-likelihood alignment. On the HC data it narrows the lines at high b
+(0.030 → 0.0195 ppm at b = 30) and gives ~4 % lower high-b concentrations than the default; see
+`data_analysis/dmrs_combine_shots_first/COMBINATION_STRATEGIES.md`. Write its results to a separate
+`prep_foldername` to compare with the default.
+
+`cfg['dmrs_lcmodel_shift_max'] = 0.08` (default `None` = the compiled app's −0.2…+0.3 ppm) constrains LCModel's
+frequency referencing; with the default range LCModel locks on a wrong singlet in a few high-b spectra.
+
 Note: the Bruker study folder name must contain the `yyyyMMdd_HHmmss` acquisition time stamp (as the MATLAB
 code requires).
 

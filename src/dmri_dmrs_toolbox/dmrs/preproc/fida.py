@@ -191,6 +191,32 @@ def op_align_averages_fd_jm_conj(inp, minppm, maxppm, tmax, med, fit_info=None):
     return out, fs, phs
 
 
+def op_align_averages_phase_ml(inp, minppm, maxppm, tmax, med='y', fit_info=None):
+    """Phase-only alternative to op_align_averages_fd_jm_conj (not part of FID-A): frequency fixed at 0,
+    maximum-likelihood zero-order phase per average, phi_n = angle(sum conj(shot_n) * ref) over the same
+    frequency window and t < tmax. The reference (mean of the averages) is re-estimated once from the
+    phase-aligned averages because phase scatter attenuates the plain mean; its global phase stays that of the
+    plain mean, as with FID-A. Same output convention (conjugated fids, fs and phs in Hz and degrees; fs = 0).
+    `med` is accepted for call compatibility and ignored. Rationale and validation:
+    data_analysis/dmrs_combine_shots_first/COMBINATION_STRATEGIES.md."""
+    if not inp.flags['addedrcvrs']:
+        raise ValueError('combine receivers first')
+    dr = op_freqrange(inp, minppm, maxppm)
+    W = dr.fids[(dr.t >= 0) & (dr.t < tmax)]
+    ref = W.mean(1)
+    phi = np.angle(W.conj().T @ ref)
+    ref = (W * np.exp(1j * phi)[None, :]).mean(1)
+    phi = np.angle(W.conj().T @ ref)
+    if fit_info is not None:
+        fit_info.extend({'method': 'phase_ml'} for _ in range(phi.size))
+    fids = np.conj(inp.fids * np.exp(1j * phi)[None, :])
+    out = inp.copy()
+    out.fids, out.specs = fids, fft_t(fids)
+    out.flags = dict(inp.flags, writtentostruct=1, freqcorrected=1)
+    n = phi.size
+    return out, np.zeros((n, 1)), np.rad2deg(phi).reshape(n, 1)
+
+
 def op_rmbadaverages_jm(inp, nsd=3, domain='t'):
     if inp.flags['averaged']:
         raise ValueError('ERROR:  Averaging has already been performed!  Aborting!')

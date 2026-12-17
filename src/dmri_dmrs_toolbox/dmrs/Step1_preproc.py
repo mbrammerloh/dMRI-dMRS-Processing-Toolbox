@@ -5,7 +5,9 @@ Script to preprocess dMRS data.
 
 It uses a Python port (dmri_dmrs_toolbox.dmrs.preproc) of the matlab codes provided by EPFL group of
 Cristina Cudalbu (see https://www.epfl.ch/labs/mrs4brain/ressources/mrs4brain-toolbox/) and curated by
-Malte Brammerloh. cfg['dmrs_preproc_backend'] = 'matlab' still runs the compiled MATLAB app instead. Steps:
+Malte Brammerloh. cfg['dmrs_preproc_backend'] = 'matlab' still runs the compiled MATLAB app instead.
+Python-only alternatives (defaults reproduce the app): cfg['dmrs_alignment'] = 'phase_ml' (phase-only alignment),
+cfg['dmrs_lcmodel_shift_max'] = 0.08 (constrained LCModel referencing), cfg['dmrs_combine_shots_first']. Steps:
     
 - Convert bruker data to mat file
 - Process dMRS data
@@ -129,10 +131,14 @@ def Step1_preproc(cfg):
                         from dmri_dmrs_toolbox.dmrs.preproc.pipeline import processing_dmrs
                         processing_dmrs(input_path, output_path, metab_sequence_number, coil_type,
                                         basis_set, LCMpath, job0=1,
-                                        combine_shots_first=cfg.get('dmrs_combine_shots_first', False))
+                                        combine_shots_first=cfg.get('dmrs_combine_shots_first', False),
+                                        alignment=cfg.get('dmrs_alignment', 'fida'),
+                                        lcmodel_shift_max=cfg.get('dmrs_lcmodel_shift_max', None))
                     elif backend == 'matlab':
-                        if cfg.get('dmrs_combine_shots_first', False):
-                            raise ValueError("dmrs_combine_shots_first needs the python backend")
+                        if (cfg.get('dmrs_combine_shots_first', False) or cfg.get('dmrs_alignment', 'fida') != 'fida'
+                                or cfg.get('dmrs_lcmodel_shift_max') is not None):
+                            raise ValueError("dmrs_combine_shots_first, dmrs_alignment and dmrs_lcmodel_shift_max "
+                                             "need the python backend")
                         # Sh command of matlab files
                         cmd = [f"{toolbox_path}/run_processing_dmrs_matlab.sh",
                                cfg['MATLAB_Runtime'],
