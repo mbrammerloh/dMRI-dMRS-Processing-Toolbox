@@ -142,6 +142,43 @@ they differ in linewidth and in bias (section 4), not in precision.
 - **Caveat: resolution.** LCModel reports %SD as whole percent (2–4 % for tNAA, tCr, Glu, Ins), so most
   comparisons for these metabolites are ties. Differences below ~1 percentage point are not resolvable.
 
+## 4c. Do the higher aligned concentrations at high b mean recovered signal? (ground-truth simulation)
+`simulate_bias.py` builds single shots from the clean mean ON and OFF FIDs of 20250630 E52 (b = 0.05), scaled by
+k. It adds the single-shot noise level of the b = 30 scan E50 and independent random phases per shot. The
+recovered amplitude of each strategy is compared with the true pair signal (1 = unbiased; 5 seeds; same results
+for k = 0.25 and 1):
+
+| phase scatter per shot (SD) | current alignment | no alignment | EM3 (combine first) |
+|---|---|---|---|
+| 0° | 1.00 | 1.00 | 1.00 |
+| 10° | 1.00 | 0.99 | 1.18 |
+| 30° | 1.03 | 0.92 | 1.95 |
+| 60° | 1.09 | 0.73 | 3.2 |
+| 90° | 1.23 | 0.55 | 4.3 |
+
+Fitted phases in the real data (circular SD per scan) are 6–18° at b = 0.05, 15–40° at b = 8 and 20–77° at
+b = 30. The observed no-alignment / current concentration ratio at b = 30 (0.81) matches the simulation at about
+45° (0.78).
+
+At that scatter:
+- **No alignment** underestimates the high-b signal by roughly 15–20 %. Phase correction is needed.
+- **The current alignment** recovers most of it but overshoots by roughly 5 % (amplitude added by phase-fitting
+  noisy shots).
+- **EM3** overshoots grossly. The phase difference between ON and OFF stops the large signal from outside the voxel
+  from cancelling.
+
+The true high-b signal, and hence the ADC, is therefore between the two, closer to the current pipeline.
+
+**Limitation.** The simulation does not reproduce the noisy frequency fits of the real data. At b = 30 the real
+shifts scatter by 1–4 Hz (ON) and 10–26 Hz (OFF), with 80–90 % of OFF shots > 2 Hz, while the true drift is
+≤ 0.1 Hz. In the simulation they scatter by 0.1–0.25 Hz. Something in real high-b shots (non-white noise,
+lineshape changes from motion, residual water) is missing, so the ~5 % overshoot is indicative, not a measured
+bias.
+
+**Practical consequence.** Keep the alignment, but correct phase only (or estimate the frequency once per block
+or per scan). That should keep the signal recovery while removing the line broadening caused by the frequency
+fits. This is to be tested next, with the same simulation plus a realistic model of the frequency-fit failures.
+
 ## 5. How solid is this
 - **Sample size.** n = 3 rats, 84 scans, one session each. The linewidth difference is consistent across scans
   (56/84 worse, 12 better).
@@ -160,6 +197,7 @@ they differ in linewidth and in bias (section 4), not in precision.
 uv run python data_analysis/dmrs_combine_shots_first/run_variants.py --out <dir> --workers 8   # ~3 min
 uv run python data_analysis/dmrs_combine_shots_first/analyze.py <dir>
 uv run python data_analysis/dmrs_combine_shots_first/crlb.py <dir>
+uv run python data_analysis/dmrs_combine_shots_first/simulate_bias.py <dir>          # ~15 s
 uv run pytest tests/dmrs_preproc/test_combine_shots_first.py
 ```
 
