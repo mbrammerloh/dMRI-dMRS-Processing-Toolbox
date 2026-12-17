@@ -4,17 +4,19 @@
 the ON and OFF acquisitions of each SPECIAL pair *before* frequency/phase alignment and outlier removal. How does
 this differ from the current preprocessing, and what does it do to our data?
 
-**Conclusion.** For the HC rat data, combining first makes the spectra worse.
-- **Linewidth.** It broadens the lines in 56 of 84 scans (median FWHM 0.030 vs 0.024 ppm; at b = 50,
-  0.030 vs 0.018 ppm).
-- **Concentrations and diffusion.** It does not shift the median ADC (0.078 vs 0.079 µm²/ms), but it adds scatter
-  of about 1.7× the between-rat SD to individual ADCs, and it changes single concentrations by a median of 7 %.
-- **Recommendation.** Do not switch. The variant is implemented (`cfg['dmrs_combine_shots_first'] = True`), but
-  off by default.
+**Decision (2026-12-17): keep the current alignment** (ON and OFF aligned and cleaned separately, then summed).
 
-A second finding matters more than the question itself: the *current* alignment also degrades the lines with
-increasing b, through noisy frequency fits on single shots. Dropping alignment entirely is not the answer either: it
-biases the ADC by +22 %, because the phase correction is needed.
+| strategy | high-b signal | linewidth | CRLB | verdict |
+|---|---|---|---|---|
+| current alignment | recovered, ≈ 5 % overshoot (simulation) | broadens with b (0.018 → 0.030 ppm) | reference | **keep** |
+| combine ON+OFF first (EM3) | gross overshoot: the large signal from outside the voxel does not cancel | broader at all b (56/84 scans) | slightly worse (tCho) | reject |
+| no alignment | 15–20 % lost (ADC +22 %) | narrowest | slightly lower, but only through the signal loss | reject |
+
+- **EM3 fails for a structural reason.** The ON and OFF shot phases of one pair are uncorrelated (r ≈ 0 at every b,
+  section 4d), so summing them before phase correction leaves the signal from outside the voxel uncancelled.
+- **The current alignment's remaining flaw** is its frequency fits on single high-b shots (noise; true drift
+  ≤ 0.1 Hz). They broaden the lines. A better combination strategy is the topic of the follow-up exploration
+  (`NEXT_combination_strategy.md`).
 
 Code: branch `dmrs-combine-shots-first` (based on `dmrs-python-preproc`, commit 069fe59 + this branch's
 commit), `src/dmri_dmrs_toolbox/dmrs/preproc/preprocess.py` (`combine_shots_first`),
@@ -179,6 +181,23 @@ bias.
 or per scan). That should keep the signal recovery while removing the line broadening caused by the frequency
 fits. This is to be tested next, with the same simulation plus a realistic model of the frequency-fit failures.
 
+## 4d. Are ON and OFF phases of one pair correlated?
+No. Correlation of the per-shot phase deviations (fitted by the current alignment) between the ON and OFF shot of
+the same pair, 12 scans per b (`phase_correlation.py`):
+
+| b (ms/µm²) | median r, same pair [range] | median r, unrelated shots |
+|---|---|---|
+| 0.05 | -0.07 [-0.52, +0.23] | +0.08 |
+| 1.5 | -0.25 [-0.76, +0.42] | +0.01 |
+| 4 | +0.04 [-0.50, +0.28] | +0.01 |
+| 8 | -0.01 [-0.33, +0.19] | +0.01 |
+| 15 | -0.15 [-0.25, +0.20] | +0.01 |
+| 22 | +0.00 [-0.26, +0.33] | +0.03 |
+| 30 | -0.02 [-0.24, +0.14] | +0.03 |
+
+At b = 0.05 the fits are precise and r is still ≈ 0, so the independence is real, not fit noise. The simulation's
+assumption of independent ON/OFF phases therefore holds.
+
 ## 5. How solid is this
 - **Sample size.** n = 3 rats, 84 scans, one session each. The linewidth difference is consistent across scans
   (56/84 worse, 12 better).
@@ -198,6 +217,7 @@ uv run python data_analysis/dmrs_combine_shots_first/run_variants.py --out <dir>
 uv run python data_analysis/dmrs_combine_shots_first/analyze.py <dir>
 uv run python data_analysis/dmrs_combine_shots_first/crlb.py <dir>
 uv run python data_analysis/dmrs_combine_shots_first/simulate_bias.py <dir>          # ~15 s
+uv run python data_analysis/dmrs_combine_shots_first/phase_correlation.py <dir>
 uv run pytest tests/dmrs_preproc/test_combine_shots_first.py
 ```
 
